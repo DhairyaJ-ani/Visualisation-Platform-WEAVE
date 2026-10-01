@@ -8,7 +8,9 @@ from pydantic import BaseModel, ValidationError
 
 from app.ai.errors import AIUnavailable
 from app.ai.providers.base import Msg
-from app.settings import get_settings
+from contextvars import ContextVar
+
+from app.settings import ai_fallback_enabled, get_settings
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +45,30 @@ async def call_with_resilience(factory: Callable[[], object], *, timeout: float 
     raise AIUnavailable()
 
 
+fallback_used: ContextVar[bool] = ContextVar("ai_fallback_used", default=False)
+
+
+def _is_offline(llm) -> bool:
+    from app.ai.providers.fake_llm import FakeLLM
+
+    return isinstance(llm, FakeLLM)  # FakeLLM and ExtractiveLLM never call the network
+
+
 async def complete_json(llm, system: str, messages: list[Msg], model: type[BaseModel]) -> BaseModel:
+    """Structured call. If the hosted model fails, the offline extractive model answers instead (flagged)."""
+    try:
+        return await _complete_json(llm, system, messages, model)
+    except AIUnavailable:
+        if _is_offline(llm) or not ai_fallback_enabled():
+            raise
+        from app.ai.providers.fake_llm import ExtractiveLLM
+
+        log.warning("[AI] hosted model failed; using the offline extractive model")
+        fallback_used.set(True)
+        return await _complete_json(ExtractiveLLM(), system, messages, model)
+
+
+async def _complete_json(llm, system: str, messages: list[Msg], model: type[BaseModel]) -> BaseModel:
     schema = model.model_json_schema()
 
     async def once(prompt: list[Msg]):
@@ -65,6 +90,23 @@ async def complete_json(llm, system: str, messages: list[Msg], model: type[BaseM
 
 
 async def stream_with_resilience(llm, system: str, messages: list[Msg], max_tokens: int = 1000) -> AsyncIterator[str]:
+    started = False
+    try:
+        async for chunk in _stream(llm, system, messages, max_tokens):
+            started = True
+            yield chunk
+    except AIUnavailable:
+        if started or _is_offline(llm) or not ai_fallback_enabled():
+            raise
+        from app.ai.providers.fake_llm import ExtractiveLLM
+
+        log.warning("[AI] hosted model failed; answering from the sources offline")
+        fallback_used.set(True)
+        async for chunk in _stream(ExtractiveLLM(), system, messages, max_tokens):
+            yield chunk
+
+
+async def _stream(llm, system: str, messages: list[Msg], max_tokens: int = 1000) -> AsyncIterator[str]:
     settings = get_settings()
     delay = settings.ai_retry_base_s
     for attempt in range(3):

@@ -65,6 +65,9 @@ app.add_middleware(
 def _startup() -> None:
     init_db()
     reset_settings()
+    # Clear the cached LLM/embed/store singletons so they rebuild from the new .env
+    from app.ai.providers.registry import reset_singletons
+    reset_singletons()
     app.state.ai_enabled = ai_enabled()
     if app.state.ai_enabled and not getattr(app.state, "ai_mounted", False):
         from app.ai.hooks import register_hooks

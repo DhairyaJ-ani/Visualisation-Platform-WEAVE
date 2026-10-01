@@ -39,6 +39,11 @@ export function PageNode({ data, selected }: NodeProps<PageNodeType>) {
         <h3>{data.title}</h3>
         {data.cred && <p className="page-card-cred" title="Heuristic guess from the domain and page text, not a verdict">{data.cred}</p>}
         <p className="page-card-domain">{data.stat ? `${data.stat} · ` : ""}{data.domain}</p>
+        {data.quotes > 0 && (
+          <p className="page-card-quote" title={data.lastQuote}>
+            ❝ {data.lastQuote} {data.quotes > 1 ? `(+${data.quotes - 1} more)` : ""}
+          </p>
+        )}
         {snippet && <p className="page-card-note">{snippet}</p>}
         {data.tags.length > 0 && (
           <div className="page-card-tags">

@@ -52,3 +52,8 @@ def auto_organize_enabled() -> bool:
 def auto_backgrounds_enabled() -> bool:
     """AUTO_BACKGROUNDS=false stops the automatic wallpaper search for new groups."""
     return os.getenv("AUTO_BACKGROUNDS", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def ai_fallback_enabled() -> bool:
+    """AI_FALLBACK=false makes a failing hosted model return an error instead of the offline extractive answer."""
+    return os.getenv("AI_FALLBACK", "true").strip().lower() in {"1", "true", "yes", "on"}

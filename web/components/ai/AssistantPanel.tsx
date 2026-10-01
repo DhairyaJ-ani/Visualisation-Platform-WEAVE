@@ -162,6 +162,7 @@ function ChatTab() {
                   </button>
                 )}
               </div>
+              {message.fallback && <p className="mt-1 text-[11px] text-clay">The AI model did not respond (quota or network), so this answer was extracted from your sources offline.</p>}
               {message.citations && message.citations.length > 0 && (
                 <div className="mt-2">
                   <p className="mb-1 text-xs text-mute">Sources</p>

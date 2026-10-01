@@ -130,9 +130,16 @@ async def prepare_chat(
     history = history_text(prior)
     rewrite_input = f"{history}\nQuestion: {message}".strip()
     log_tokens("chat-rewrite", rewrite_input)
-    standalone = await call_with_resilience(
-        lambda: get_llm().complete(REWRITE_SYSTEM, [{"role": "user", "content": rewrite_input}], max_tokens=200)
-    )
+    try:
+        standalone = await call_with_resilience(
+            lambda: get_llm().complete(REWRITE_SYSTEM, [{"role": "user", "content": rewrite_input}], max_tokens=200)
+        )
+    except AIUnavailable:
+        from app.settings import ai_fallback_enabled
+
+        if not ai_fallback_enabled():
+            raise
+        standalone = message  # the question rewrite is optional; retrieval still works with the original wording
     standalone = str(standalone).strip() or message
     allowed = node_ids
     if group_id:

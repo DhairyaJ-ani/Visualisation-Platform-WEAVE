@@ -120,6 +120,7 @@ def test_ai_indexes_cites_and_does_not_overwrite(tmp_path, monkeypatch):
 
 def test_ai_timeout_returns_503_and_core_stays_up(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch, ai=True)
+    monkeypatch.setenv("AI_FALLBACK", "false")
 
     class Down:
         async def complete(self, *_args, **_kwargs):

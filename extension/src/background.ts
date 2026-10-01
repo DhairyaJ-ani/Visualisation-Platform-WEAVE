@@ -18,10 +18,12 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 chrome.runtime.onStartup.addListener(() => void syncBadge());
 
-async function send(tab: chrome.tabs.Tab, source: "auto" | "context-menu", withSelection: boolean) {
+async function send(tab: chrome.tabs.Tab, source: "auto" | "context-menu", withSelection: boolean, selectionText = "") {
   const settings = await loadSettings();
   if (!settings.workspaceId || !isWebUrl(tab.url)) return false;
   const page = await capturePage(tab, { text: settings.includeText, selection: withSelection, source });
+  // The right-click event carries the selected text itself, so it works without page-reading permission.
+  if (selectionText.trim()) page.selected_text = selectionText.trim().slice(0, 2000);
   await api.addPages(settings.apiUrl, settings.workspaceId, [page]);
   return true;
 }
@@ -40,7 +42,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (!settings.tracking) return flash("OFF", "#6b7280");
     if (!settings.workspaceId) return flash("!", "#d97706");
     try {
-      await send(tab, "context-menu", info.menuItemId === "add-selection");
+      await send(tab, "context-menu", info.menuItemId === "add-selection", info.selectionText ?? "");
       flash("OK", "#16a34a");
     } catch {
       flash("ERR", "#dc2626");

@@ -11,7 +11,7 @@ from app.ai.agents import graph_organization, report_agent, research_assistant
 from app.ai.agents.page_understanding import analyze_node
 from app.ai.agents.tools import TOOLS, ToolContext, call_tool, ensure_indexed
 from app.ai.errors import AIUnavailable
-from app.ai.guard import complete_json
+from app.ai.guard import complete_json, fallback_used
 from app.ai.providers.registry import get_llm, resolve_provider
 from app.ai.schemas import AgentPlan
 from app.models import Node
@@ -86,6 +86,7 @@ async def _understand(ctx: ToolContext, node_ids: list[str] | None, cap: int = 1
 
 
 async def run(db: Session, workspace_id: str, request: str, *, conversation_id: str | None = None, node_ids: list[str] | None = None) -> dict:
+    fallback_used.set(False)
     ctx = ToolContext(db=db, workspace_id=workspace_id)
     planner, steps = await make_plan(request)
     out: dict = {
@@ -139,6 +140,7 @@ async def run(db: Session, workspace_id: str, request: str, *, conversation_id: 
         out["answer"] = "\n\n".join(r["summary"] for r in out["steps"] if r["summary"])
     out["trace"] = ctx.trace
     out["changed"] = ctx.changed
+    out["fallback"] = fallback_used.get()
     out["tools"] = sorted({t["tool"] for t in ctx.trace})
     return out
 

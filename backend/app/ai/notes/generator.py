@@ -8,6 +8,10 @@ from app.ai.jsonutil import dump_json, load_json
 from app.models import AiNote, Group, Node
 from app.settings import get_settings
 
+class NoContent(Exception):
+    """The page has no text to write notes from."""
+
+
 NOTES_SYSTEM = (
     "Write research notes from the supplied sources only. "
     "Return JSON with summary, key_points, evidence, related_topics, and open_questions. "
@@ -41,6 +45,17 @@ async def generate_node_notes(db: Session, node_id: str) -> AiNote:
         raise LookupError(node_id)
     chunks = await get_vector_store().list_chunks(node.workspace_id, [node.id])
     context = "\n\n".join(chunk.text for chunk in chunks if chunk.kind == "page") or (node.content_text or "")
+    if len(context.strip()) < 40:
+        context = "\n".join(p for p in (node.preview, node.notes) if p and p.strip())
+    if len(context.strip()) < 40:
+        # Nothing was captured with this page. Try reading the public page once before giving up.
+        from app.ai.ingest.pipeline import fetch_and_index
+
+        await fetch_and_index(node.id)
+        db.refresh(node)
+        context = node.content_text or ""
+    if len(context.strip()) < 40:
+        raise NoContent("No readable text was captured for this page, so there is nothing to write notes from. Open it and use the extension's “Save readable page text”, or add your own notes.")
     parsed = await _notes_from_context(context, [node.id])
     return _replace_ai_note(db, node.workspace_id, parsed, node_id=node.id, group_id=None, refs=[node.id])
 

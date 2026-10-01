@@ -18,6 +18,8 @@ export type PageFlowData = {
   kind: string;
   stat: string;
   cred: string;
+  quotes: number;
+  lastQuote: string;
   thumbnail: string;
   partial: boolean;
   offTopic: boolean;
@@ -107,6 +109,8 @@ export function buildFlowNodes(
         kind: page.kind ?? "webpage",
         stat: kindStat(page),
         cred: credLine(page),
+        quotes: (page.quotes ?? []).filter((q) => q.kind === "quote").length,
+        lastQuote: (page.quotes ?? []).filter((q) => q.kind === "quote").slice(-1)[0]?.text ?? "",
         thumbnail: typeof page.meta?.thumbnail === "string" ? page.meta.thumbnail : "",
         partial: page.meta?.status === "partial",
         offTopic: page.relevance?.status === "off_topic",

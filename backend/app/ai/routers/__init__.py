@@ -11,7 +11,7 @@ from app.ai.errors import AIUnavailable
 from app.ai.ingest.pipeline import content_hash, fetch_and_index, index_page
 from app.ai.insights.narrate import load_insights
 from app.ai.jsonutil import dump_json, load_json
-from app.ai.notes.generator import generate_group_notes, generate_node_notes, generate_workspace_notes
+from app.ai.notes.generator import NoContent, generate_group_notes, generate_node_notes, generate_workspace_notes
 from app.ai.organize.suggestions import analyze_workspace
 from app.ai.providers.registry import embed_configured, get_vector_store, llm_configured, resolve_provider
 from app.ai.rag.chat import prepare_chat, stream_answer
@@ -296,7 +296,10 @@ async def generate_notes(node_id: str, db: Session = Depends(get_db)):
     require_ai()
     if db.get(Node, node_id) is None:
         raise HTTPException(404, "Page not found")
-    return _note_out(await generate_node_notes(db, node_id))
+    try:
+        return _note_out(await generate_node_notes(db, node_id))
+    except NoContent as exc:
+        raise HTTPException(422, str(exc))
 
 
 @router.post("/ai/groups/{group_id}/notes/generate")

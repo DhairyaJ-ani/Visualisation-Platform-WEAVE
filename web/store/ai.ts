@@ -14,6 +14,7 @@ export type ChatMessage = {
   planner?: string;
   error?: boolean;
   hasReport?: boolean;
+  fallback?: boolean;
 };
 
 type AiState = {
@@ -141,6 +142,7 @@ export const useAi = create<AiState>((set, get) => {
             tools: result.tools,
             planner: result.plan.planner,
             hasReport: Boolean(result.report),
+            fallback: result.fallback,
           },
         ],
       }));

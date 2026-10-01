@@ -149,6 +149,7 @@ export type AgentResult = {
   suggestions: (Suggestions & { topics?: unknown[] }) | null;
   report: string | null;
   report_data?: ReportData | null;
+  fallback?: boolean;
   report_sources?: ReportSource[];
   analyses: { node_id: string; title: string; main_topic: string }[];
   tools: string[];

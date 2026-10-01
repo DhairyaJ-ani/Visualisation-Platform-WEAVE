@@ -147,6 +147,7 @@ def test_ai_down_keeps_core_working(tmp_path, monkeypatch):
             raise TimeoutError
 
     set_llm_override(Down())
+    monkeypatch.setenv("AI_FALLBACK", "false")
     try:
         res = client.post(f"/ai/workspaces/{ws}/agent", json={"message": "Summarize everything"})
         assert res.status_code == 503
@@ -236,3 +237,31 @@ def test_group_background_search_and_toggle(tmp_path, monkeypatch):
     assert found["background"]["enabled"] and found["background"]["url"] == "/api/wallpapers/x.jpg" and found["background"]["credit"]["license"]
     off = client.patch(f"/groups/{g['id']}", json={"bg_enabled": False}).json()
     assert off["background"]["enabled"] is False and off["background"]["url"]
+
+
+
+def test_failing_hosted_model_falls_back_to_offline_answers_and_notes(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    ws = client.post("/workspaces", json={"name": "AI"}).json()["id"]
+    pages = _pages(client, ws)
+
+    class Down:
+        async def complete(self, *a, **k):
+            raise TimeoutError
+
+        def stream(self, *a, **k):
+            raise TimeoutError
+
+    set_llm_override(Down())
+    try:
+        report = client.post(f"/ai/workspaces/{ws}/agent", json={"message": "Generate a report"})
+        assert report.status_code == 200 and report.json()["fallback"] is True and "## Executive Summary" in report.json()["report"]
+        ask = client.post(f"/ai/workspaces/{ws}/agent", json={"message": "Which sources discuss vector databases?"}).json()
+        assert ask["citations"] and ask["fallback"] is True
+        note = client.post(f"/ai/nodes/{pages[0]['id']}/notes/generate")
+        assert note.status_code == 200 and "Key points" in note.json()["content"] and "retriever" in note.json()["content"].lower()
+        empty = client.post(f"/workspaces/{ws}/nodes", json={"title": "Empty", "url": "https://empty.invalid/x"}).json()
+        refused = client.post(f"/ai/nodes/{empty['id']}/notes/generate")
+        assert refused.status_code == 422 and "No readable text" in refused.json()["detail"]
+    finally:
+        set_llm_override(None)
