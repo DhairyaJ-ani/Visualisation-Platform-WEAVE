@@ -40,21 +40,21 @@ def _page_type(node: Node) -> str:
 def _layout(db, nodes_by_group: list[tuple[Group, list[Node]]], all_nodes: list[Node]) -> None:
     moving = {n.id for _g, members in nodes_by_group for n in members}
     rest = [n for n in all_nodes if n.id not in moving]
-    x0 = (max((n.x for n in rest), default=-300) + 300) if rest else 80
+    x0 = (max((n.x for n in rest), default=-300) + 480) if rest else 80
     y0 = 60.0
     col_y = y0
     for group, members in nodes_by_group:
         cols = min(3, max(1, len(members)))
         rows = math.ceil(len(members) / cols)
         group.x, group.y = x0, col_y
-        group.width, group.height = cols * 280 + 56, rows * 200 + 96
+        group.width, group.height = cols * 440 + 40, rows * 320 + 120
         for i, node in enumerate(members):
-            node.x = x0 + 28 + (i % cols) * 280
-            node.y = col_y + 64 + (i // cols) * 200
-        col_y += group.height + 40
-        if col_y > 1400:  # start a new column of groups
+            node.x = x0 + 40 + (i % cols) * 440
+            node.y = col_y + 70 + (i // cols) * 320
+        col_y += group.height + 120
+        if col_y > 2400:  # start a new column of groups
             col_y = y0
-            x0 += group.width + 60
+            x0 += group.width + 140
 
 
 async def auto_organize(workspace_id: str) -> None:
@@ -100,6 +100,12 @@ async def auto_organize(workspace_id: str) -> None:
             db.commit()
         finally:
             db.close()
+        from app.settings import auto_backgrounds_enabled
+
+        if auto_backgrounds_enabled():
+            from app.smart.wallpaper import ensure_backgrounds
+
+            await ensure_backgrounds(workspace_id)
 
 
 def _new_group(db, workspace_id: str, name: str, members: list[Node]) -> Group:

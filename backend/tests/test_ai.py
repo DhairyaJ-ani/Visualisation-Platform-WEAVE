@@ -13,6 +13,7 @@ def _client(tmp_path, monkeypatch, *, ai: bool):
     monkeypatch.setenv("VECTOR_BACKEND", "memory")
     monkeypatch.setenv("AI_RETRY_BASE_S", "0")
     monkeypatch.setenv("AUTO_ORGANIZE", "false")
+    monkeypatch.setenv("AUTO_BACKGROUNDS", "false")
     monkeypatch.setenv("SIM_THRESHOLD", "0.55")
     if ai:
         monkeypatch.setenv("AI_ENABLED", "true")

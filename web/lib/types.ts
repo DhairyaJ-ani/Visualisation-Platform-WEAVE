@@ -107,7 +107,7 @@ export type Selection = {
   edgeIds: string[];
 };
 
-export type ViewMode = "graph" | "list" | "grid";
+export type ViewMode = "graph" | "3d" | "list" | "grid";
 
 export type PageDraft = {
   title?: string;

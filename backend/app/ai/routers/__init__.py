@@ -224,6 +224,15 @@ def _suggestion(db: Session, suggestion_id: str):
     raise HTTPException(404, "suggestion not found")
 
 
+async def _backdrops(workspace_id: str) -> None:
+    from app.settings import auto_backgrounds_enabled
+
+    if auto_backgrounds_enabled():
+        from app.smart.wallpaper import ensure_backgrounds
+
+        await ensure_backgrounds(workspace_id)
+
+
 def _accept(db: Session, kind: str, row) -> None:
     row.status = "active"
     if kind == "group":
@@ -234,16 +243,18 @@ def _accept(db: Session, kind: str, row) -> None:
 
 
 @router.post("/ai/suggestions/{suggestion_id}/accept")
-def accept_suggestion(suggestion_id: str, db: Session = Depends(get_db)):
+def accept_suggestion(suggestion_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
     require_ai()
     kind, row = _suggestion(db, suggestion_id)
     _accept(db, kind, row)
     db.commit()
+    if kind == "group":
+        background.add_task(_backdrops, row.workspace_id)
     return {"kind": kind, "id": row.id, "status": row.status}
 
 
 @router.post("/ai/workspaces/{workspace_id}/suggestions/accept-all")
-def accept_all(workspace_id: str, db: Session = Depends(get_db)):
+def accept_all(workspace_id: str, background: BackgroundTasks, db: Session = Depends(get_db)):
     require_ai()
     get_workspace(db, workspace_id)
     count = 0
@@ -254,6 +265,7 @@ def accept_all(workspace_id: str, db: Session = Depends(get_db)):
         _accept(db, "group", group)
         count += 1
     db.commit()
+    background.add_task(_backdrops, workspace_id)
     return {"accepted": count}
 
 

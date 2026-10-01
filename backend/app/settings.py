@@ -47,3 +47,8 @@ def ai_enabled() -> bool:
 def auto_organize_enabled() -> bool:
     """AUTO_ORGANIZE=false turns off automatic grouping of newly collected pages."""
     return os.getenv("AUTO_ORGANIZE", "true").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def auto_backgrounds_enabled() -> bool:
+    """AUTO_BACKGROUNDS=false stops the automatic wallpaper search for new groups."""
+    return os.getenv("AUTO_BACKGROUNDS", "true").strip().lower() in {"1", "true", "yes", "on"}

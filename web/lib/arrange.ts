@@ -1,8 +1,9 @@
 import type { LayoutPayload, PageNode, ResearchGroup } from "./types";
 
-const COLUMN = 268;
-const ROW = 196;
-const PAD_X = 32;
+// Generous gaps so connection lines and their labels stay readable between cards.
+const COLUMN = 420;
+const ROW = 310;
+const PAD_X = 48;
 const PAD_TOP = 64;
 
 export function tidyLayout(pages: PageNode[], groups: ResearchGroup[]): LayoutPayload {
@@ -12,7 +13,7 @@ export function tidyLayout(pages: PageNode[], groups: ResearchGroup[]): LayoutPa
     const rows = Math.max(1, Math.ceil(members.length / columns));
     return {
       ...group,
-      width: Math.max(320, PAD_X * 2 + columns * COLUMN - 20),
+      width: Math.max(320, PAD_X * 2 + columns * COLUMN - 180),
       height: Math.max(220, PAD_TOP + rows * ROW + 28),
     };
   });
@@ -32,12 +33,12 @@ export function tidyLayout(pages: PageNode[], groups: ResearchGroup[]): LayoutPa
   }
 
   const free = pages.filter((page) => !page.group_id);
-  const originX = nextGroups.reduce((max, group) => Math.max(max, group.x + group.width), 40) + 72;
+  const originX = nextGroups.reduce((max, group) => Math.max(max, group.x + group.width), 40) + 140;
   const columns = Math.max(2, Math.ceil(Math.sqrt(Math.max(free.length, 1))));
   free.forEach((page, index) => {
     placed.set(page.id, {
-      x: originX + (index % columns) * 280,
-      y: 72 + Math.floor(index / columns) * 210,
+      x: originX + (index % columns) * 460,
+      y: 72 + Math.floor(index / columns) * 340,
     });
   });
 

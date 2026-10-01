@@ -27,6 +27,7 @@ def _client(tmp_path, monkeypatch, *, ai=True):
     monkeypatch.setenv("VECTOR_BACKEND", "memory")
     monkeypatch.setenv("AI_RETRY_BASE_S", "0")
     monkeypatch.setenv("AUTO_ORGANIZE", "false")
+    monkeypatch.setenv("AUTO_BACKGROUNDS", "false")
     reset_singletons()
     init_db(url)
     client = TestClient(app)

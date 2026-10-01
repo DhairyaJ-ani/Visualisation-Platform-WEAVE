@@ -489,6 +489,15 @@ class WallpaperIn(BaseModel):
     topic: str = ""
 
 
+@app.post("/workspaces/{workspace_id}/backgrounds")
+async def fill_backgrounds(workspace_id: str, db: Session = Depends(get_db)):
+    """Find themed backdrops for every group that has none yet."""
+    from app.smart.wallpaper import ensure_backgrounds
+
+    get_workspace(db, workspace_id)
+    return {"added": await ensure_backgrounds(workspace_id, limit=12)}
+
+
 @app.get("/wallpapers/{name}")
 def wallpaper_file(name: str):
     from fastapi.responses import FileResponse

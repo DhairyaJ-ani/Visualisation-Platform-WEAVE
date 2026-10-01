@@ -6,7 +6,9 @@ import { buttonClass, fieldClass, primaryClass } from "@/lib/ui";
 import { relationLabel } from "@/lib/categories";
 import { useAi, type AiTab } from "@/store/ai";
 import { useWorkspace } from "@/store/workspace";
+import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "./Markdown";
+import { ReportCharts } from "./ReportCharts";
 
 const TABS: { id: AiTab; label: string; icon: typeof Sparkles }[] = [
   { id: "chat", label: "Assistant", icon: MessageSquare },
@@ -315,7 +317,26 @@ function ReportTab() {
   const { report, busy, generateReport } = useAi();
   const nodes = useWorkspace((state) => state.nodes);
   const workspace = useWorkspace((state) => state.workspace);
+  const edges = useWorkspace((state) => state.edges);
+  const groups = useWorkspace((state) => state.groups);
   const [copied, setCopied] = useState(false);
+
+  function downloadHtml() {
+    const body = renderToStaticMarkup(
+      <>
+        <h1>{workspace?.name}</h1>
+        <ReportCharts pages={nodes} edges={edges} groups={groups} />
+        <Markdown text={report} />
+      </>,
+    );
+    const html = `<!doctype html><meta charset="utf-8"><title>${workspace?.name ?? "Research report"}</title><body style="font-family:system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#20261f;background:#f4f5ef">${body}</body>`;
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${(workspace?.name ?? "research").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-report.html`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   function download() {
     const url = URL.createObjectURL(new Blob([report], { type: "text/markdown" }));
@@ -348,10 +369,18 @@ function ReportTab() {
             <button className={buttonClass} type="button" onClick={download}>
               <Download className="h-4 w-4" /> .md
             </button>
+            <button className={buttonClass} type="button" onClick={downloadHtml}>
+              <Download className="h-4 w-4" /> .html with charts
+            </button>
           </>
         )}
       </div>
       {!report && <p className="text-sm text-mute">Builds a report from your sources, graph, notes, tags and topics, with references.</p>}
+      {(report || nodes.length > 0) && (
+        <div className="rounded-xl border border-line bg-white p-4">
+          <ReportCharts pages={nodes} edges={edges} groups={groups} />
+        </div>
+      )}
       {report && (
         <div className="rounded-xl border border-line bg-white p-4">
           <Markdown text={report} />

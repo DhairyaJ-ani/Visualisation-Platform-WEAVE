@@ -256,20 +256,24 @@ def candidate_pairs(nodes: list[Node], vectors: dict[str, list[float]] | None = 
 
 def topic_clusters(nodes: list[Node], pairs: list[Pair]) -> list[tuple[str, list[str]]]:
     """Connected components of the evidence-based pair graph, labelled by their most shared entity/term."""
-    parent = {n.id: n.id for n in nodes}
+    sim: dict[frozenset, float] = {frozenset((p.a, p.b)): p.score for p in pairs}
+    clusters: list[list[str]] = [[n.id] for n in nodes]
 
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
+    def avg(x: list[str], y: list[str]) -> float:
+        return sum(sim.get(frozenset((a, b)), 0.0) for a in x for b in y) / (len(x) * len(y))
 
-    strong = [p for p in pairs if p.score >= C.CLUSTER_MIN_SIMILARITY]
-    for p in strong:
-        parent[find(p.a)] = find(p.b)
-    groups: dict[str, list[str]] = {}
-    for n in nodes:
-        groups.setdefault(find(n.id), []).append(n.id)
+    while len(clusters) > 1:
+        best, bi, bj = 0.0, -1, -1
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                s_ = avg(clusters[i], clusters[j])
+                if s_ > best:
+                    best, bi, bj = s_, i, j
+        if best < C.CLUSTER_MIN_SIMILARITY:
+            break
+        clusters[bi] += clusters.pop(bj)
+    strong = pairs
+    groups = {str(i): members for i, members in enumerate(clusters)}
     result = []
     for members in groups.values():
         if len(members) < C.CLUSTER_MIN_SIZE:

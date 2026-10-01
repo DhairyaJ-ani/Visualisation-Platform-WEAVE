@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { categoryMeta } from "@/lib/categories";
 import { kindMeta, kindStat } from "@/lib/kinds";
+import { DnaView } from "./DnaView";
 import { pageMatches } from "@/lib/search";
 import { useWorkspace } from "@/store/workspace";
 import { Mark } from "./Mark";
@@ -27,57 +28,7 @@ export function SourceViews() {
     );
   }
 
-  if (view === "list") {
-    return (
-      <div className="h-full overflow-auto">
-        <table className="w-full min-w-[640px] text-left text-sm">
-          <thead className="sticky top-0 bg-ink text-xs uppercase tracking-wide text-mute">
-            <tr>
-              <th className="px-4 py-3 font-medium">Source</th>
-              <th className="px-4 py-3 font-medium">Type</th>
-              <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 font-medium">Group</th>
-              <th className="px-4 py-3 font-medium">Tags</th>
-              <th className="px-4 py-3 font-medium" />
-            </tr>
-          </thead>
-          <tbody>
-            {visible.map((page) => {
-              const category = categoryMeta(page.category);
-              const group = groups.find((item) => item.id === page.group_id);
-              return (
-                <tr key={page.id} className="border-t border-line">
-                  <td className="px-4 py-3">
-                    <button type="button" className="flex items-start gap-2 text-left" onClick={() => focusOnNode(page.id)}>
-                      <Mark domain={page.domain} favicon={page.favicon} title={page.title} />
-                      <span>
-                        <span className="block font-medium">{page.title}</span>
-                        <span className="text-xs text-mute">{page.domain}</span>
-                      </span>
-                    </button>
-                  </td>
-                  <td className="px-4 py-3 text-mute">
-                    <span className="block text-paper">{kindMeta(page.kind).noun}</span>
-                    <span className="text-xs">{kindStat(page)}</span>
-                  </td>
-                  <td className="px-4 py-3" style={{ color: category.color }}>
-                    {category.label}
-                  </td>
-                  <td className="px-4 py-3 text-mute">{group?.name ?? "—"}</td>
-                  <td className="px-4 py-3 text-mute">{page.tags.map((tag) => `#${tag}`).join(" ")}</td>
-                  <td className="px-4 py-3 text-right">
-                    <a className="inline-flex items-center gap-1 text-focus" href={page.url} target="_blank" rel="noreferrer">
-                      Open <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
+  if (view === "list") return <DnaView pages={visible} groups={groups} />;
 
   return (
     <div className="grid h-full content-start gap-3 overflow-auto p-4 sm:grid-cols-2 xl:grid-cols-3">

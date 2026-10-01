@@ -287,7 +287,7 @@ def slugify(name: str) -> str:
 def next_position(index: int) -> tuple[float, float]:
     column = index % 4
     row = index // 4
-    return 80 + column * 280, 80 + row * 200
+    return 80 + column * 440, 80 + row * 320
 
 
 def check_category(category: str) -> str:

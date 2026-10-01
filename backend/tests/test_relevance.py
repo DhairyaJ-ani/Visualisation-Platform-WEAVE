@@ -53,3 +53,13 @@ def test_two_videos_do_not_group_just_for_being_videos():
 def test_unknown_when_workspace_is_too_small():
     out = score_relevance([HSIN, RICK], "Best gacha games")
     assert {r.status for r in out.values()} == {"unknown"}
+
+
+def test_two_topics_form_two_groups_not_one_chain():
+    g = "Genshin Impact gacha game banner pity pulls characters weapons primogems Genshin Impact."
+    w = "Wuthering Waves gacha game banner pity pulls resonators weapons Hsin Wuthering Waves."
+    nodes = [N("w1", "Wuthering Waves tier list", w), N("w2", "Wuthering Waves banner guide", w + " guide"), N("w3", "HSIN guide Wuthering Waves", w + " Hsin"),
+             N("g1", "Genshin Impact pity guide", g), N("g2", "Genshin Impact banners", g + " schedule"), N("g3", "Genshin Impact weapons", g + " tier")]
+    clusters = topic_clusters(nodes, candidate_pairs(nodes))
+    sets = sorted(sorted(m) for _l, m in clusters)
+    assert sets == [["g1", "g2", "g3"], ["w1", "w2", "w3"]]

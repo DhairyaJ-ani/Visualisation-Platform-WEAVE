@@ -18,7 +18,8 @@ PAIR_MIN_SHARED_ENTITIES = 1
 MAX_LINKS_PER_PAGE = 3
 
 # Topic clusters (groups): average cosine similarity needed inside a cluster, and the smallest group.
-CLUSTER_MIN_SIMILARITY = 0.14
+# Average similarity between two clusters needed to merge them (average linkage: one loose link cannot chain topics together).
+CLUSTER_MIN_SIMILARITY = 0.3
 CLUSTER_MIN_SIZE = 2
 
 STOPWORDS = frozenset(

@@ -81,6 +81,7 @@ export const api = {
     request<ResearchGroup>(`/groups/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   findBackground: (id: string, topic: string) =>
     request<ResearchGroup>(`/groups/${id}/background`, { method: "POST", body: JSON.stringify({ topic }) }),
+  fillBackgrounds: (id: string) => request<{ added: number }>(`/workspaces/${id}/backgrounds`, { method: "POST" }),
   deleteGroup: (id: string) => request<void>(`/groups/${id}`, { method: "DELETE" }),
   layout: (id: string, body: LayoutPayload) =>
     request<{ ok: boolean }>(`/workspaces/${id}/layout`, { method: "POST", body: JSON.stringify(body) }),

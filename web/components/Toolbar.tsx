@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Download, LayoutGrid, List, MousePointer2, Network, Plus, Rows3, Search, Shapes, Sparkles } from "lucide-react";
+import { Box, Download, LayoutGrid, List, MousePointer2, Network, Plus, Rows3, Search, Image as ImageIcon, Shapes, Sparkles } from "lucide-react";
 import { CATEGORIES, GROUP_COLORS } from "@/lib/categories";
 import { KINDS } from "@/lib/kinds";
 import { api, downloadExport } from "@/lib/api";
@@ -234,6 +234,7 @@ export function Toolbar({
         {(
           [
             ["graph", Network, "Graph"],
+            ["3d", Box, "3D neurons"],
             ["list", List, "List"],
             ["grid", LayoutGrid, "Grid"],
           ] as const
@@ -287,6 +288,22 @@ export function Toolbar({
       >
         <MousePointer2 className="h-4 w-4" />
         Select
+      </button>
+      <button
+        className={buttonClass}
+        type="button"
+        disabled={groups.length === 0}
+        title="Find themed backdrops for groups that have none"
+        onClick={async () => {
+          if (!workspace) return;
+          useWorkspace.setState({ status: "Searching for backdrops…" });
+          const r = await api.fillBackgrounds(workspace.id).catch(() => ({ added: 0 }));
+          await useWorkspace.getState().refresh();
+          useWorkspace.setState({ status: r.added ? `Added ${r.added} backdrop(s)` : "No new backdrops found" });
+        }}
+      >
+        <ImageIcon className="h-4 w-4" />
+        Backdrops
       </button>
       <button className={buttonClass} type="button" disabled={pages.length === 0} onClick={() => void arrange()}>
         <Rows3 className="h-4 w-4" />

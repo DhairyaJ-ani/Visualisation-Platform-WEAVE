@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AssistantPanel } from "./ai/AssistantPanel";
 import { SuggestionBanner } from "./ai/SuggestionBanner";
 import { Canvas } from "./Canvas";
+import { Graph3D } from "./Graph3D";
 import { Inspector } from "./Inspector";
 import { Sidebar } from "./Sidebar";
 import { SourceViews } from "./SourceViews";
@@ -90,7 +91,7 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
           </div>
         )}
         {!loading && workspace && <SuggestionBanner />}
-        {!loading && workspace && (view === "graph" ? <Canvas /> : <SourceViews />)}
+        {!loading && workspace && (view === "graph" ? <Canvas /> : view === "3d" ? <Graph3D /> : <SourceViews />)}
         {(error || status || undo) && workspace && (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3">
             <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-panel/95 px-3 py-1.5 text-sm shadow-card">

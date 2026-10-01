@@ -141,3 +141,39 @@ async def find_wallpaper(topic: str, hints: list[str] | None = None) -> dict:
                     if name:
                         return {k: v for k, v in best.items() if k not in {"text", "fallback"}} | {"query": query, "file": name}
     raise NoWallpaper(f"No suitable openly licensed wallpaper found for “{topic}”. Try a more specific topic.")
+
+
+def group_hints(titles: list[str]) -> list[str]:
+    """Words most of a group's page titles share: they steer the image search toward the real subject."""
+    from collections import Counter
+
+    from app.ai.organize import config as C
+
+    counts = Counter(w for t in titles for w in set(re.findall(r"[a-z]{4,}", t.lower())) if w not in C.STOPWORDS and w not in C.BOILERPLATE and w not in C.GENERIC_TERMS)
+    return [w for w, c in counts.most_common(3) if c >= max(1, len(titles) // 2)]
+
+
+async def ensure_backgrounds(workspace_id: str, limit: int = 6) -> int:
+    """Give every group without a backdrop one found online. Failures are skipped silently."""
+    import json
+
+    from app.database import session
+    from app.models import Group, Node
+
+    db = session()
+    done = 0
+    try:
+        groups = db.query(Group).filter(Group.workspace_id == workspace_id, Group.status == "active", Group.bg_image.is_(None)).limit(limit).all()
+        for group in groups:
+            titles = [n.title for n in db.query(Node).filter(Node.group_id == group.id).all()]
+            try:
+                found = await find_wallpaper(group.name, group_hints(titles))
+            except Exception:
+                continue
+            group.bg_topic, group.bg_image, group.bg_enabled = group.name[:200], f"/api/wallpapers/{found['file']}", True
+            group.bg_credit = json.dumps({k: found.get(k) for k in ("title", "creator", "license", "page", "source", "query")})
+            db.commit()
+            done += 1
+    finally:
+        db.close()
+    return done
