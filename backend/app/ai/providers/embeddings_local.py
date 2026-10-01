@@ -4,10 +4,29 @@ import re
 import numpy as np
 
 
-class HashEmbeddingClient:
-    """Offline bag-of-words projection. Deterministic, not a semantic model."""
+_STOP = frozenset(
+    "the and for with that this from have are was were will your you not but can all any has had its they their about into than then there which "
+    "what when where how why who also more most some such only other over very just like been being would could should these those them our out use used using "
+    "let lets before after each both many much make makes made via per".split()
+)
 
-    dim = 64
+
+def _stem(token: str) -> str:
+    for suffix in ("ing", "ed", "es", "s"):
+        if token.endswith(suffix) and len(token) - len(suffix) >= 4:
+            return token[: -len(suffix)]
+    return token
+
+
+class HashEmbeddingClient:
+    """Offline lexical embedding: stop-words removed, light stemming, hashed term counts.
+
+    Deterministic and good enough to rank pages that share vocabulary, but it is not a semantic
+    model. Set EMBED_PROVIDER=openai or local for real semantic similarity.
+    """
+
+    dim = 512
+    lexical = True
 
     def __init__(self) -> None:
         self.calls = 0
@@ -20,10 +39,11 @@ class HashEmbeddingClient:
 def _hash_embed(text: str, dim: int) -> list[float]:
     vector = np.zeros(dim, dtype=float)
     for token in re.findall(r"[a-z0-9]+", text.lower()):
-        digest = hashlib.sha256(token.encode()).digest()
-        index = int.from_bytes(digest[:2], "little") % dim
-        sign = 1.0 if digest[2] % 2 == 0 else -1.0
-        vector[index] += sign
+        if token in _STOP or len(token) < 3:
+            continue
+        digest = hashlib.sha256(_stem(token).encode()).digest()
+        vector[int.from_bytes(digest[:4], "little") % dim] += 1.0
+    vector = np.sqrt(vector)
     norm = np.linalg.norm(vector)
     if norm > 0:
         vector /= norm

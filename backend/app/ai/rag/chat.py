@@ -109,6 +109,7 @@ async def prepare_chat(
     conversation_id: str | None,
     node_ids: list[str] | None,
     group_id: str | None,
+    extra_chunks: list[StoredChunk] | None = None,
 ) -> PreparedChat:
     if conversation_id:
         conversation = db.get(Conversation, conversation_id)
@@ -141,6 +142,8 @@ async def prepare_chat(
             allowed = [row.id for row in db.query(Node).filter(Node.group_id == group.id).all()]
     hits = await retrieve(workspace_id, standalone, node_ids=allowed)
     expanded = await expand(db, workspace_id, hits)
+    if extra_chunks:
+        expanded = [*expanded, *[chunk for chunk in extra_chunks if not allowed or chunk.node_id in allowed]]
     budget = max(200, get_settings().max_context_tokens - 400)
     sources = pack_sources(expanded, budget)
     db.add(Message(conversation_id=conversation.id, role="user", content=message))

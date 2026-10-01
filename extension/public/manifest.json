@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Poyon Research",
-  "version": "2.0.0",
-  "description": "Collect browser tabs into a visual research workspace.",
+  "version": "2.1.0",
+  "description": "Collect open browser tabs into a visual research workspace.",
   "action": {
     "default_popup": "index.html",
     "default_title": "Poyon Research",
@@ -21,6 +21,18 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["tabs", "storage", "contextMenus"],
-  "host_permissions": ["http://127.0.0.1:8000/*", "http://localhost:8000/*"]
+  "permissions": [
+    "tabs",
+    "storage",
+    "contextMenus",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }

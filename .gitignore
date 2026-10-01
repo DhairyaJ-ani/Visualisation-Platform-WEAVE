@@ -12,3 +12,5 @@ backend/data/*.db
 *.log
 .env
 .env.local
+.next-test/
+.claude/launch.json

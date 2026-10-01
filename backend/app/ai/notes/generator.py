@@ -80,6 +80,22 @@ async def generate_group_notes(db: Session, group_id: str) -> AiNote:
     return _replace_ai_note(db, group.workspace_id, parsed, node_id=None, group_id=group.id, refs=node_ids)
 
 
+async def generate_workspace_notes(db: Session, workspace_id: str, node_ids: list[str] | None = None) -> AiNote:
+    """Notes for the whole workspace, or for an explicit selection of pages."""
+    query = db.query(Node).filter(Node.workspace_id == workspace_id)
+    if node_ids:
+        query = query.filter(Node.id.in_(node_ids))
+    nodes = query.order_by(Node.created_at).all()
+    budget_chars = get_settings().max_context_tokens * 3
+    per_node = max(300, budget_chars // max(1, len(nodes)))
+    combined = "\n\n".join(
+        f"NODE {node.id} ({node.title})\n{(node.content_text or node.preview or node.notes or '')[:per_node]}" for node in nodes
+    )
+    ids = [node.id for node in nodes]
+    parsed = await _notes_from_context(combined, ids)
+    return _replace_ai_note(db, workspace_id, parsed, node_id=None, group_id=None, refs=ids, scope="workspace" if not node_ids else "selection")
+
+
 async def _notes_from_context(context: str, node_ids: list[str]) -> GeneratedNotes:
     primary = node_ids[0] if node_ids else "unknown"
     prompt = f"NODE {primary}\n{context}"
@@ -101,12 +117,17 @@ def _replace_ai_note(
     node_id: str | None,
     group_id: str | None,
     refs: list[str],
+    scope: str = "",
 ) -> AiNote:
     query = db.query(AiNote).filter(AiNote.workspace_id == workspace_id)
     if node_id:
         query = query.filter(AiNote.node_id == node_id)
-    if group_id:
+    elif group_id:
         query = query.filter(AiNote.group_id == group_id)
+    elif scope == "workspace":
+        query = query.filter(AiNote.node_id.is_(None), AiNote.group_id.is_(None))
+    else:
+        query = query.filter(AiNote.id == "")  # a selection note is kept alongside others
     query.delete(synchronize_session=False)
     row = AiNote(
         workspace_id=workspace_id,

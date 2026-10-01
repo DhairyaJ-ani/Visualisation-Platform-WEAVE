@@ -1,6 +1,7 @@
 import type {
   GraphEdge,
   LayoutPayload,
+  PageAnalysis,
   PageDraft,
   PageNode,
   ResearchGroup,
@@ -9,6 +10,8 @@ import type {
   Workspace,
   WorkspaceDetail,
 } from "./types";
+
+export const AI_DOWN = "AI service unavailable. Your research workspace is still fully available.";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -22,7 +25,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let message = response.statusText || "Request failed";
     try {
       const body = await response.json();
-      if (body.error === "ai_unavailable") message = "AI is unavailable right now. The desk still works.";
+      if (body.error === "ai_unavailable") message = body.message || AI_DOWN;
       else if (typeof body.detail === "string") message = body.detail;
       else if (Array.isArray(body.detail)) {
         message = body.detail.map((item: { msg?: string }) => item.msg ?? "Invalid value").join(", ");
@@ -50,6 +53,7 @@ export const api = {
     request<PageNode>(`/workspaces/${id}/nodes`, { method: "POST", body: JSON.stringify(body) }),
   updateNode: (id: string, body: Record<string, unknown>) =>
     request<PageNode>(`/nodes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  refreshNode: (id: string) => request<PageNode>(`/nodes/${id}/refresh`, { method: "POST" }),
   duplicateNode: (id: string) => request<PageNode>(`/nodes/${id}/duplicate`, { method: "POST" }),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: "DELETE" }),
   addEdge: (id: string, body: { source_id: string; target_id: string; relation: string; label: string }) =>
@@ -81,26 +85,72 @@ export const api = {
       body: JSON.stringify({ tracking_enabled }),
     }),
   search: (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}`),
-  aiHealth: () => request<{ enabled: boolean; llm_provider: string; embed_provider: string }>("/ai/health"),
+  aiHealth: () => request<{ enabled: boolean; llm_ok: boolean; llm_mode: string; offline: boolean }>("/ai/health"),
   privacy: (id: string, body: { ai_excluded?: boolean; block_domains?: string[] }) =>
     request<{ ai_excluded: boolean; block_domains: string[] }>(`/ai/workspaces/${id}/privacy`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
   reindex: (id: string) => request<{ queued: number }>(`/ai/workspaces/${id}/reindex`, { method: "POST" }),
-  analyze: (id: string) => request<unknown>(`/ai/workspaces/${id}/analyze`, { method: "POST" }),
+  agent: (id: string, message: string, conversationId: string | null, nodeIds?: string[]) =>
+    request<AgentResult>(`/ai/workspaces/${id}/agent`, {
+      method: "POST",
+      body: JSON.stringify({ message, conversation_id: conversationId, node_ids: nodeIds }),
+    }),
   suggestions: (id: string) => request<Suggestions>(`/ai/workspaces/${id}/suggestions`),
   acceptSuggestion: (id: string) => request<unknown>(`/ai/suggestions/${id}/accept`, { method: "POST" }),
   dismissSuggestion: (id: string) => request<unknown>(`/ai/suggestions/${id}/dismiss`, { method: "POST" }),
+  acceptAll: (id: string) => request<{ accepted: number }>(`/ai/workspaces/${id}/suggestions/accept-all`, { method: "POST" }),
+  dismissAll: (id: string) => request<{ dismissed: number }>(`/ai/workspaces/${id}/suggestions/dismiss-all`, { method: "POST" }),
+  analyzePage: (id: string) => request<PageAnalysis>(`/ai/nodes/${id}/analyze?force=true`, { method: "POST" }),
+  findRelated: (id: string) =>
+    request<{ summary: string; suggestions: Suggestions }>(`/ai/nodes/${id}/related`, { method: "POST" }),
   generatePageNote: (id: string) => request<AiNote>(`/ai/nodes/${id}/notes/generate`, { method: "POST" }),
+  generateGroupNote: (workspaceId: string, groupId: string) =>
+    request<AiNote>(`/ai/workspaces/${workspaceId}/notes/generate`, { method: "POST", body: JSON.stringify({ group_id: groupId }) }),
+  generateWorkspaceNote: (workspaceId: string, nodeIds?: string[]) =>
+    request<AiNote>(`/ai/workspaces/${workspaceId}/notes/generate`, { method: "POST", body: JSON.stringify({ node_ids: nodeIds }) }),
   pageNotes: (id: string) => request<AiNote[]>(`/ai/nodes/${id}/notes`),
+  workspaceNotes: (id: string) => request<AiNote[]>(`/ai/workspaces/${id}/notes`),
+  editNote: (id: string, content: string) =>
+    request<AiNote>(`/ai/notes/${id}`, { method: "PATCH", body: JSON.stringify({ content }) }),
+  acceptNote: (id: string) => request<{ notes: string }>(`/ai/notes/${id}/accept`, { method: "POST" }),
+  discardNote: (id: string) => request<void>(`/ai/notes/${id}`, { method: "DELETE" }),
   insights: (id: string) => request<InsightView>(`/ai/workspaces/${id}/insights`),
-  conversations: (id: string) => request<{ id: string; title: string }[]>(`/ai/workspaces/${id}/conversations`),
+  latestReport: (id: string) => request<{ markdown: string }>(`/ai/workspaces/${id}/report/latest`),
 };
 
-export type AiNote = { id: string; node_id: string | null; content: string; created_at: string };
-export type Suggestions = { edges: GraphEdge[]; groups: ResearchGroup[] };
-export type InsightView = { metrics: Record<string, unknown>; narrative: string | Record<string, string[]> };
+export type Citation = { n?: number; node_id?: string; title?: string; url?: string; snippet?: string };
+export type EdgeSuggestion = {
+  id: string;
+  source_id: string;
+  target_id: string;
+  source_title: string;
+  target_title: string;
+  relation: string;
+  reason: string | null;
+  score?: number | null;
+};
+export type GroupSuggestion = { id: string; name: string; member_ids: string[]; member_titles: string[] };
+export type Suggestions = { edges: EdgeSuggestion[]; groups: GroupSuggestion[] };
+export type AgentResult = {
+  plan: { planner: string; steps: { agent: string; reason: string }[] };
+  steps: { agent: string; status: string; summary: string }[];
+  answer: string;
+  citations: Citation[];
+  suggestions: (Suggestions & { topics?: unknown[] }) | null;
+  report: string | null;
+  analyses: { node_id: string; title: string; main_topic: string }[];
+  tools: string[];
+  changed: boolean;
+  conversation_id: string | null;
+};
+export type InsightView = {
+  metrics: { components: string[][]; hubs: string[]; isolated: string[]; bridge_nodes: string[] };
+  narrative: { key_clusters: string[]; hub_sources: string[]; isolated_sources: string[]; potential_gaps: string[] };
+};
+
+export type AiNote = { id: string; node_id: string | null; group_id: string | null; content: string; origin: "ai" };
 
 export async function downloadExport(id: string, format: "json" | "md", name: string) {
   const response = await fetch(`/api/workspaces/${id}/export/${format}`);

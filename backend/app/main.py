@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import datetime, timezone
 
@@ -11,9 +12,10 @@ from sqlalchemy.orm import Session
 from app.ai.errors import AIUnavailable
 from app.database import get_db, init_db
 from app.hooks import emit_node_deleted, emit_node_updated
-from app.settings import ai_enabled, reset_settings
+from app.settings import ai_enabled, auto_organize_enabled, reset_settings
+from app.smart.detect import detect
 from app.exporters import markdown_export
-from app.models import Edge, Group, Node, ResearchSession, SessionEvent, Workspace, utcnow
+from app.models import Edge, Group, Node, ResearchSession, SessionEvent, Topic, Workspace, utcnow
 from app.sample import create_sample
 from app.services import (
     CATEGORIES,
@@ -33,12 +35,21 @@ from app.services import (
     next_position,
     node_out,
     normalize_url,
+    url_key,
     parse_tags,
     session_out,
     slugify,
     touch,
     workspace_out,
 )
+
+try:  # AI_ENABLED is read from the process environment, so load backend/.env into it
+    from dotenv import load_dotenv
+    from pathlib import Path as _P
+
+    load_dotenv(_P(__file__).resolve().parent.parent / ".env")
+except ImportError:
+    pass
 
 app = FastAPI(title="Poyon Research", version="2.0.0")
 app.add_middleware(
@@ -66,7 +77,13 @@ def _startup() -> None:
 
 @app.exception_handler(AIUnavailable)
 async def ai_unavailable(_request, _exc):
-    return JSONResponse(status_code=503, content={"error": "ai_unavailable"})
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": "ai_unavailable",
+            "message": "AI service unavailable. Your research workspace is still fully available.",
+        },
+    )
 
 
 class WorkspaceIn(BaseModel):
@@ -93,6 +110,14 @@ class NodeIn(BaseModel):
     x: float | None = None
     y: float | None = None
     group_id: str | None = None
+    # Captured by the extension. All optional; never forms, cookies, or credentials.
+    description: str = ""
+    heading: str = ""
+    content_text: str = ""
+    selected_text: str = ""
+    tab_id: int | None = None
+    captured_at: str | None = None
+    source: str = "manual"
 
 
 class BulkIn(BaseModel):
@@ -129,7 +154,7 @@ class EdgePatch(BaseModel):
 
 class GroupIn(BaseModel):
     name: str = Field(min_length=1, max_length=160)
-    color: str = "#243028"
+    color: str = "#e8f0fe"
     notes: str = ""
     x: float = 40
     y: float = 40
@@ -289,49 +314,126 @@ def delete_workspace(workspace_id: str, db: Session = Depends(get_db)):
     db.commit()
 
 
+async def _enrich_then_organize(node_ids: list[str], workspace_id: str) -> None:
+    from app.smart.enrich import enrich_node
+
+    for node_id in node_ids:
+        try:
+            await enrich_node(node_id)
+        except Exception:
+            pass
+    if ai_enabled() and auto_organize_enabled():
+        await _auto_organize(workspace_id)
+
+
+async def _auto_organize(workspace_id: str) -> None:
+    from app.ai.organize.auto import auto_organize
+
+    try:
+        await auto_organize(workspace_id)
+    except Exception:  # organisation is a convenience; never let it disturb collection
+        pass
+
+
+def _upsert_node(db: Session, workspace: Workspace, data: NodeIn, fallback: tuple[float, float]) -> tuple[Node, bool]:
+    """Create a page, or merge into the page already holding this URL. Returns (node, created)."""
+    url = normalize_url(data.url)
+    source = detect(url)
+    existing = next((n for n in db.query(Node).filter(Node.workspace_id == workspace.id).all() if detect(n.url).key == source.key), None)
+    description = (data.description or data.heading or "").strip()
+    content = (data.content_text or "").strip()[:60000]
+    if existing is None:
+        if data.group_id:
+            group = db.get(Group, data.group_id)
+            if group is None or group.workspace_id != workspace.id:
+                raise HTTPException(400, "Group not found")
+        node = Node(id=new_id(), workspace_id=workspace.id, title="", url="")
+        data = data.model_copy(update={"preview": data.preview or description or content[:200]})
+        _apply_node_fields(node, data, data.x if data.x is not None else fallback[0], data.y if data.y is not None else fallback[1])
+        if data.selected_text.strip():
+            node.notes = (node.notes + ("\n\n" if node.notes else "") + "> " + data.selected_text.strip()[:2000])[:8000]
+        node.kind = source.kind
+        _set_content(node, content)
+        db.add(node)
+        db.flush()
+        log_event(db, workspace, "page_added", _event_payload(node, data))
+        return node, True
+    # Merge. The user's own title, notes, tags, category, group and position always win.
+    if data.title.strip() and (not existing.title or existing.title == existing.domain):
+        existing.title = data.title.strip()[:300]
+    if data.favicon and not existing.favicon:
+        existing.favicon = data.favicon[:1000]
+    if (data.preview or description or content[:200]) and not existing.preview:
+        existing.preview = (data.preview or description or content[:200])[:500]
+    quote = data.selected_text.strip()[:2000]
+    if quote and quote not in existing.notes:
+        existing.notes = (existing.notes + ("\n\n" if existing.notes else "") + "> " + quote)[:8000]
+    if content and content != (existing.content_text or "").strip():
+        _set_content(existing, content)
+    existing.updated_at = utcnow()
+    log_event(db, workspace, "page_updated", _event_payload(existing, data))
+    return existing, False
+
+
+def _set_content(node: Node, content: str) -> None:
+    if not content:
+        return
+    node.content_text = content
+    node.content_hash = hashlib.sha256(content.encode()).hexdigest()
+    node.ai_status = "pending"
+    node.ai_error = None
+
+
+def _event_payload(node: Node, data: NodeIn) -> dict:
+    payload = {"title": node.title, "url": node.url, "node_id": node.id, "source": data.source}
+    if data.tab_id is not None:
+        payload["tab_id"] = data.tab_id
+    payload["captured_at"] = data.captured_at or iso(utcnow())
+    return payload
+
+
+def _out(node: Node, created: bool) -> dict:
+    return {**node_out(node), "existing": not created}
+
+
 @app.post("/workspaces/{workspace_id}/nodes", status_code=201)
-def add_node(workspace_id: str, body: NodeIn, db: Session = Depends(get_db)):
+def add_node(workspace_id: str, body: NodeIn, response: Response, background: BackgroundTasks, db: Session = Depends(get_db)):
     workspace = get_workspace(db, workspace_id)
     count = db.query(Node).filter(Node.workspace_id == workspace_id).count()
-    fallback_x, fallback_y = next_position(count)
-    node = Node(id=new_id(), workspace_id=workspace_id, title="", url="")
-    _apply_node_fields(node, body, body.x if body.x is not None else fallback_x, body.y if body.y is not None else fallback_y)
-    if body.group_id:
-        group = db.get(Group, body.group_id)
-        if group is None or group.workspace_id != workspace_id:
-            raise HTTPException(400, "Group not found")
-    db.add(node)
-    log_event(db, workspace, "page_added", {"title": node.title, "url": node.url, "node_id": node.id})
+    node, created = _upsert_node(db, workspace, body, next_position(count))
     touch(workspace)
     db.commit()
     db.refresh(node)
-    return node_out(node)
+    if not created:
+        response.status_code = 200
+    if ai_enabled() and node.ai_status == "pending":
+        background.add_task(emit_node_updated, node.id)
+    if created or node.kind in {"arxiv", "github", "youtube"} and not node.meta:
+        background.add_task(_enrich_then_organize, [node.id] if node.kind != "webpage" else [], workspace_id)
+    return _out(node, created)
 
 
 @app.post("/workspaces/{workspace_id}/nodes/bulk", status_code=201)
-def add_nodes(workspace_id: str, body: BulkIn, db: Session = Depends(get_db)):
+def add_nodes(workspace_id: str, body: BulkIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     if not body.pages:
         raise HTTPException(400, "Choose at least one page")
     workspace = get_workspace(db, workspace_id)
     count = db.query(Node).filter(Node.workspace_id == workspace_id).count()
-    created = []
-    for offset, page in enumerate(body.pages):
-        x, y = next_position(count + offset)
-        node = Node(id=new_id(), workspace_id=workspace_id, title="", url="")
-        _apply_node_fields(
-            node,
-            page,
-            page.x if page.x is not None else x,
-            page.y if page.y is not None else y,
-        )
-        db.add(node)
-        log_event(db, workspace, "page_added", {"title": node.title, "url": node.url, "node_id": node.id})
-        created.append(node)
+    results: list[tuple[Node, bool]] = []
+    for page in body.pages:
+        node, created = _upsert_node(db, workspace, page, next_position(count))
+        if created:
+            count += 1
+        results.append((node, created))
     touch(workspace)
     db.commit()
-    for node in created:
+    for node, _created in results:
         db.refresh(node)
-    return [node_out(node) for node in created]
+        if ai_enabled() and node.ai_status == "pending":
+            background.add_task(emit_node_updated, node.id)
+    if any(created for _n, created in results):
+        background.add_task(_enrich_then_organize, [n.id for n, _c in results if n.kind in {"arxiv", "github", "youtube"} and not n.meta], workspace_id)
+    return [_out(node, created) for node, created in results]
 
 
 @app.patch("/nodes/{node_id}")
@@ -376,6 +478,19 @@ def patch_node(node_id: str, body: NodePatch, background: BackgroundTasks, db: S
     if ai_enabled():
         background.add_task(emit_node_updated, node.id)
     return node_out(node)
+
+
+@app.post("/nodes/{node_id}/refresh")
+async def refresh_node(node_id: str, db: Session = Depends(get_db)):
+    """Re-fetch type-specific metadata (arXiv, GitHub, YouTube). Never fails the node."""
+    from app.smart.enrich import enrich_node
+
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    await enrich_node(node_id)
+    db.expire_all()
+    return node_out(db.get(Node, node_id))
 
 
 @app.post("/nodes/{node_id}/duplicate", status_code=201)
@@ -502,7 +617,7 @@ def add_group(workspace_id: str, body: GroupIn, db: Session = Depends(get_db)):
         id=new_id(),
         workspace_id=workspace_id,
         name=body.name.strip(),
-        color=body.color[:16] or "#243028",
+        color=body.color[:16] or "#e8f0fe",
         notes=body.notes[:8000],
         x=body.x,
         y=body.y,
@@ -651,21 +766,43 @@ def search_all(q: str = "", db: Session = Depends(get_db)):
                 func.lower(Node.preview).like(like),
                 func.lower(Node.tags_json).like(like),
                 func.lower(Node.category).like(like),
+                func.lower(Node.content_text).like(like),
+                func.lower(Node.analysis).like(like),
+                func.lower(Node.meta).like(like),
+                Node.group_id.in_(db.query(Group.id).filter(func.lower(Group.name).like(like))),
             )
         )
         .limit(30)
         .all()
     )
     for node in nodes:
+        in_content = term.lower() in (node.content_text or "").lower() and not any(
+            term.lower() in (field or "").lower() for field in (node.title, node.url, node.domain, node.notes, node.preview)
+        )
         hits.append(
             {
                 "kind": "node",
                 "id": node.id,
                 "workspace_id": node.workspace_id,
                 "title": node.title,
-                "subtitle": node.domain or node.url,
+                "subtitle": f"{node.domain or node.url} · in page content" if in_content else node.domain or node.url,
             }
         )
+    seen_nodes = {hit["id"] for hit in hits if hit["kind"] == "node"}
+    for topic in db.query(Topic).filter(func.lower(Topic.label).like(like)).limit(10).all():
+        for member in json.loads(topic.node_ids or "[]"):
+            row = db.get(Node, member)
+            if row is not None and row.id not in seen_nodes:
+                seen_nodes.add(row.id)
+                hits.append(
+                    {
+                        "kind": "node",
+                        "id": row.id,
+                        "workspace_id": row.workspace_id,
+                        "title": row.title,
+                        "subtitle": f"Topic · {topic.label}",
+                    }
+                )
     groups = (
         db.query(Group)
         .filter(or_(func.lower(Group.name).like(like), func.lower(Group.notes).like(like)))
@@ -708,7 +845,7 @@ def import_workspace(body: dict, db: Session = Depends(get_db)):
             id=new_id(),
             workspace_id=workspace.id,
             name=str(raw.get("name") or "Group").strip()[:160] or "Group",
-            color=str(raw.get("color") or "#243028")[:16],
+            color=str(raw.get("color") or "#e8f0fe")[:16],
             notes=str(raw.get("notes") or "")[:8000],
             x=float(raw.get("x") or 0),
             y=float(raw.get("y") or 0),

@@ -32,6 +32,8 @@ type WorkspaceState = {
   layoutTick: number;
   query: string;
   categoryFilter: string | null;
+  kindFilter: string | null;
+  setKindFilter: (kind: string | null) => void;
   focusGroupId: string | null;
   focusNodeId: string | null;
   focusTick: number;
@@ -47,6 +49,7 @@ type WorkspaceState = {
   focusOnGroup: (id: string) => void;
   clearStatus: () => void;
   openWorkspace: (id: string) => Promise<void>;
+  refresh: () => Promise<void>;
   updateWorkspace: (patch: Partial<Pick<Workspace, "name" | "description" | "notes" | "color">>) => Promise<void>;
   deleteWorkspace: () => Promise<void>;
   addPage: (draft: PageDraft) => Promise<PageNode | null>;
@@ -110,6 +113,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   layoutTick: 0,
   query: "",
   categoryFilter: null,
+  kindFilter: null,
+  setKindFilter: (kindFilter) => set({ kindFilter }),
   focusGroupId: null,
   focusNodeId: null,
   focusTick: 0,
@@ -177,6 +182,29 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     } catch (error) {
       if (token !== loadToken) return;
       set({ loading: false, error: messageOf(error), workspace: null, nodes: [], edges: [], groups: [] });
+    }
+  },
+  refresh: async () => {
+    const current = get().workspace;
+    if (!current) return;
+    try {
+      const detail = await api.workspace(current.id);
+      if (get().workspace?.id !== current.id) return;
+      set((state) => ({
+        workspace: detail.workspace,
+        nodes: detail.nodes,
+        edges: detail.edges,
+        groups: detail.groups,
+        session: detail.session,
+        events: detail.events,
+        selection: {
+          nodeIds: state.selection.nodeIds.filter((id) => detail.nodes.some((node) => node.id === id)),
+          groupIds: state.selection.groupIds.filter((id) => detail.groups.some((group) => group.id === id)),
+          edgeIds: state.selection.edgeIds.filter((id) => detail.edges.some((edge) => edge.id === id)),
+        },
+      }));
+    } catch {
+      /* keep what is on screen */
     }
   },
   updateWorkspace: async (patch) => {

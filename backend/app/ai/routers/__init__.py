@@ -4,19 +4,22 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.ai.agents import graph_organization, orchestrator
+from app.ai.agents.page_understanding import analyze_node
+from app.ai.agents.tools import ToolContext
 from app.ai.errors import AIUnavailable
 from app.ai.ingest.pipeline import content_hash, fetch_and_index, index_page
 from app.ai.insights.narrate import load_insights
 from app.ai.jsonutil import dump_json, load_json
-from app.ai.notes.generator import generate_group_notes, generate_node_notes
+from app.ai.notes.generator import generate_group_notes, generate_node_notes, generate_workspace_notes
 from app.ai.organize.suggestions import analyze_workspace
-from app.ai.providers.registry import embed_configured, get_vector_store, llm_configured
+from app.ai.providers.registry import embed_configured, get_vector_store, llm_configured, resolve_provider
 from app.ai.rag.chat import prepare_chat, stream_answer
 from app.ai.ratelimit import limit_ai
 from app.ai.report.builder import build_report
-from app.ai.schemas import ChatIn, ContentIn, PrivacyIn
+from app.ai.schemas import AgentIn, ChatIn, ContentIn, NotePatch, PrivacyIn, WorkspaceNoteIn
 from app.database import get_db
-from app.models import AiNote, Conversation, Edge, Group, Message, Node, Report
+from app.models import AiNote, Conversation, Edge, Group, Message, Node, Report, Workspace
 from app.services import get_workspace, group_out
 from app.settings import ai_enabled, get_settings
 
@@ -59,6 +62,11 @@ def _edge_suggestion(edge: Edge) -> dict:
     }
 
 
+def _titled(db: Session, row: dict) -> dict:
+    a, b = db.get(Node, row["source_id"]), db.get(Node, row["target_id"])
+    return {**row, "source_title": a.title if a else row["source_id"], "target_title": b.title if b else row["target_id"]}
+
+
 @router.get("/ai/health")
 async def health(request: Request):
     require_ai()
@@ -71,6 +79,8 @@ async def health(request: Request):
     return {
         "enabled": bool(getattr(request.app.state, "ai_enabled", settings.ai_enabled)),
         "llm_ok": llm_configured(settings),
+        "llm_mode": resolve_provider(settings),
+        "offline": resolve_provider(settings) in {"offline", "fake"},
         "embed_ok": embed_configured(settings),
         "store_ok": store_ok,
     }
@@ -192,7 +202,12 @@ def suggestions(workspace_id: str, db: Session = Depends(get_db)):
     get_workspace(db, workspace_id)
     edges = db.query(Edge).filter(Edge.workspace_id == workspace_id, Edge.origin == "ai", Edge.status == "suggested").all()
     groups = db.query(Group).filter(Group.workspace_id == workspace_id, Group.origin == "ai", Group.status == "suggested").all()
-    return {"edges": [_edge_suggestion(edge) for edge in edges], "groups": [group_out(group) for group in groups]}
+    out_groups = []
+    for group in groups:
+        item = group_out(group)
+        item["member_titles"] = [n.title for n in (db.get(Node, i) for i in item["member_ids"]) if n]
+        out_groups.append(item)
+    return {"edges": [_titled(db, _edge_suggestion(edge)) for edge in edges], "groups": out_groups}
 
 
 def _suggestion(db: Session, suggestion_id: str):
@@ -209,18 +224,50 @@ def _suggestion(db: Session, suggestion_id: str):
     raise HTTPException(404, "suggestion not found")
 
 
-@router.post("/ai/suggestions/{suggestion_id}/accept")
-def accept_suggestion(suggestion_id: str, db: Session = Depends(get_db)):
-    require_ai()
-    kind, row = _suggestion(db, suggestion_id)
+def _accept(db: Session, kind: str, row) -> None:
     row.status = "active"
     if kind == "group":
         for node_id in load_json(row.member_ids, []):
             node = db.get(Node, node_id)
             if node is not None and node.workspace_id == row.workspace_id:
                 node.group_id = row.id
+
+
+@router.post("/ai/suggestions/{suggestion_id}/accept")
+def accept_suggestion(suggestion_id: str, db: Session = Depends(get_db)):
+    require_ai()
+    kind, row = _suggestion(db, suggestion_id)
+    _accept(db, kind, row)
     db.commit()
     return {"kind": kind, "id": row.id, "status": row.status}
+
+
+@router.post("/ai/workspaces/{workspace_id}/suggestions/accept-all")
+def accept_all(workspace_id: str, db: Session = Depends(get_db)):
+    require_ai()
+    get_workspace(db, workspace_id)
+    count = 0
+    for edge in db.query(Edge).filter(Edge.workspace_id == workspace_id, Edge.origin == "ai", Edge.status == "suggested").all():
+        _accept(db, "edge", edge)
+        count += 1
+    for group in db.query(Group).filter(Group.workspace_id == workspace_id, Group.origin == "ai", Group.status == "suggested").all():
+        _accept(db, "group", group)
+        count += 1
+    db.commit()
+    return {"accepted": count}
+
+
+@router.post("/ai/workspaces/{workspace_id}/suggestions/dismiss-all")
+def dismiss_all(workspace_id: str, db: Session = Depends(get_db)):
+    require_ai()
+    get_workspace(db, workspace_id)
+    count = 0
+    for model in (Edge, Group):
+        for row in db.query(model).filter(model.workspace_id == workspace_id, model.origin == "ai", model.status == "suggested").all():
+            row.status = "dismissed"
+            count += 1
+    db.commit()
+    return {"dismissed": count}
 
 
 @router.post("/ai/suggestions/{suggestion_id}/dismiss")
@@ -289,3 +336,105 @@ def latest_report(workspace_id: str, db: Session = Depends(get_db)):
     if row is None:
         raise HTTPException(404, "report not found")
     return {"id": row.id, "markdown": row.markdown, "graph_hash": row.graph_hash}
+
+
+@router.get("/ai/agents")
+def agents_catalog():
+    require_ai()
+    return orchestrator.tool_catalog()
+
+
+@router.post("/ai/workspaces/{workspace_id}/agent")
+async def run_agent(workspace_id: str, body: AgentIn, db: Session = Depends(get_db)):
+    """Research Orchestrator entry point: plans, runs agents over workspace tools, returns a structured result."""
+    require_ai()
+    get_workspace(db, workspace_id)
+    if not body.message.strip():
+        raise HTTPException(400, "Ask a question or describe what to do")
+    return await orchestrator.run(
+        db, workspace_id, body.message.strip(), conversation_id=body.conversation_id, node_ids=body.node_ids
+    )
+
+
+@router.post("/ai/nodes/{node_id}/analyze")
+async def analyze_node_route(node_id: str, force: bool = False, db: Session = Depends(get_db)):
+    require_ai()
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    return await analyze_node(db, node, force=force)
+
+
+@router.post("/ai/nodes/{node_id}/related")
+async def related_route(node_id: str, db: Session = Depends(get_db)):
+    require_ai()
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    return await graph_organization.related_for_node(ToolContext(db=db, workspace_id=node.workspace_id), node_id)
+
+
+@router.post("/ai/workspaces/{workspace_id}/notes/generate")
+async def generate_workspace_note(workspace_id: str, body: WorkspaceNoteIn | None = None, db: Session = Depends(get_db)):
+    require_ai()
+    get_workspace(db, workspace_id)
+    if body and body.group_id:
+        group = db.get(Group, body.group_id)
+        if group is None or group.workspace_id != workspace_id:
+            raise HTTPException(404, "Group not found")
+        return _note_out(await generate_group_notes(db, body.group_id))
+    return _note_out(await generate_workspace_notes(db, workspace_id, body.node_ids if body else None))
+
+
+@router.get("/ai/workspaces/{workspace_id}/notes")
+def list_workspace_notes(workspace_id: str, db: Session = Depends(get_db)):
+    require_ai()
+    get_workspace(db, workspace_id)
+    rows = db.query(AiNote).filter(AiNote.workspace_id == workspace_id, AiNote.node_id.is_(None)).all()
+    return [_note_out(row) for row in rows]
+
+
+@router.patch("/ai/notes/{note_id}")
+def edit_note(note_id: str, body: NotePatch, db: Session = Depends(get_db)):
+    require_ai()
+    row = db.get(AiNote, note_id)
+    if row is None:
+        raise HTTPException(404, "Note not found")
+    row.content = body.content[:20000]
+    db.commit()
+    return _note_out(row)
+
+
+@router.post("/ai/notes/{note_id}/accept")
+def accept_note(note_id: str, db: Session = Depends(get_db)):
+    """Copy the (possibly edited) AI note into the user's own notes, then drop the AI copy."""
+    require_ai()
+    row = db.get(AiNote, note_id)
+    if row is None:
+        raise HTTPException(404, "Note not found")
+    block = f"## AI note\n{row.content.strip()}"
+    if row.node_id:
+        target = db.get(Node, row.node_id)
+        target.notes = ((target.notes + "\n\n") if target.notes else "") + block
+        target.notes = target.notes[:8000]
+        saved = {"node_id": target.id, "notes": target.notes}
+    elif row.group_id:
+        target = db.get(Group, row.group_id)
+        target.notes = ((target.notes + "\n\n") if target.notes else "") + block
+        saved = {"group_id": target.id, "notes": target.notes}
+    else:
+        target = db.get(Workspace, row.workspace_id)
+        target.notes = ((target.notes + "\n\n") if target.notes else "") + block
+        saved = {"workspace_id": target.id, "notes": target.notes}
+    db.delete(row)
+    db.commit()
+    return saved
+
+
+@router.delete("/ai/notes/{note_id}", status_code=204)
+def discard_note(note_id: str, db: Session = Depends(get_db)):
+    require_ai()
+    row = db.get(AiNote, note_id)
+    if row is not None:
+        db.delete(row)
+        db.commit()

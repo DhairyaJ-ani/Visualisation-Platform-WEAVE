@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app.ai.providers.registry import set_llm_override
+from app.ai.providers.registry import reset_singletons, set_llm_override
 from app.database import init_db
 from app.main import app
 
@@ -12,11 +12,13 @@ def _client(tmp_path, monkeypatch, *, ai: bool):
     monkeypatch.setenv("EMBED_PROVIDER", "hash")
     monkeypatch.setenv("VECTOR_BACKEND", "memory")
     monkeypatch.setenv("AI_RETRY_BASE_S", "0")
+    monkeypatch.setenv("AUTO_ORGANIZE", "false")
     monkeypatch.setenv("SIM_THRESHOLD", "0.55")
     if ai:
         monkeypatch.setenv("AI_ENABLED", "true")
     else:
-        monkeypatch.delenv("AI_ENABLED", raising=False)
+        monkeypatch.setenv("AI_ENABLED", "false")
+    reset_singletons()
     init_db(url)
     client = TestClient(app)
     client.__enter__()

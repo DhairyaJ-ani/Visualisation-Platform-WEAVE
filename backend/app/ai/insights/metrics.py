@@ -8,7 +8,13 @@ from app.models import AiNote, Edge, Node
 
 
 def graph_hash(db: Session, workspace_id: str) -> str:
-    nodes = [row.id for row in db.query(Node.id).filter(Node.workspace_id == workspace_id).order_by(Node.id).all()]
+    nodes = [
+        f"{row.id}:{hashlib.md5(((row.notes or '') + (row.tags_json or '') + (row.content_hash or '')).encode()).hexdigest()}"
+        for row in db.query(Node.id, Node.notes, Node.tags_json, Node.content_hash)
+        .filter(Node.workspace_id == workspace_id)
+        .order_by(Node.id)
+        .all()
+    ]
     edges = [
         row.id
         for row in db.query(Edge.id)

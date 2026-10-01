@@ -61,6 +61,14 @@ def normalize_url(url: str) -> str:
     return raw
 
 
+def url_key(url: str) -> str:
+    """Identity of a page inside a workspace: host and path without www, trailing slash, scheme or fragment."""
+    parsed = urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    path = parsed.path.rstrip("/")
+    return f"{host}{path}{'?' + parsed.query if parsed.query else ''}"
+
+
 def domain_of(url: str) -> str:
     host = urlparse(url).hostname or ""
     return host.removeprefix("www.")
@@ -127,11 +135,31 @@ def node_out(node: Node) -> dict:
         "tags": parse_tags(node.tags_json),
         "notes": node.notes or "",
         "ai_status": node.ai_status or "none",
+        "has_content": bool(node.content_text),
+        "kind": node.kind or "webpage",
+        "meta": _meta(node),
+        "analysis": _analysis(node),
         "x": node.x,
         "y": node.y,
         "created_at": iso(node.created_at),
         "updated_at": iso(node.updated_at),
     }
+
+
+def _meta(node: Node):
+    try:
+        data = json.loads(node.meta) if node.meta else None
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _analysis(node: Node):
+    try:
+        data = json.loads(node.analysis) if node.analysis else None
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def edge_out(edge: Edge) -> dict:

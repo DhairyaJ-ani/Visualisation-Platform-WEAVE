@@ -1,7 +1,8 @@
 import type { PageNode, ResearchGroup } from "./types";
 
-export function pageMatches(page: PageNode, query: string, category: string | null, groupName = "") {
+export function pageMatches(page: PageNode, query: string, category: string | null, groupName = "", kind: string | null = null) {
   if (category && page.category !== category) return false;
+  if (kind && (page.kind ?? "webpage") !== kind) return false;
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) return true;
   const haystack = [
@@ -13,6 +14,11 @@ export function pageMatches(page: PageNode, query: string, category: string | nu
     page.category,
     page.tags.join(" "),
     groupName,
+    page.analysis?.main_topic ?? "",
+    page.analysis?.keywords.join(" ") ?? "",
+    page.analysis?.summary ?? "",
+    page.kind ?? "",
+    page.meta ? JSON.stringify(page.meta).slice(0, 4000) : "",
   ]
     .join("\n")
     .toLowerCase();

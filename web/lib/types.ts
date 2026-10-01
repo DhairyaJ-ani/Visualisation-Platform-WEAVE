@@ -24,6 +24,10 @@ export type PageNode = {
   tags: string[];
   notes: string;
   ai_status?: string;
+  has_content?: boolean;
+  kind?: string;
+  meta?: Record<string, unknown> | null;
+  analysis?: PageAnalysis | null;
   x: number;
   y: number;
   created_at: string;
@@ -118,4 +122,14 @@ export type PageDraft = {
 export type LayoutPayload = {
   nodes: { id: string; x: number; y: number; group_id: string | null; update_group: boolean }[];
   groups: { id: string; x: number; y: number; width: number; height: number }[];
+};
+
+export type PageAnalysis = {
+  main_topic: string;
+  keywords: string[];
+  page_type: string;
+  summary: string;
+  concepts: string[];
+  entities: string[];
+  origin?: string;
 };

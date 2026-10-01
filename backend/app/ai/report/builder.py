@@ -3,7 +3,7 @@ import re
 from sqlalchemy.orm import Session
 
 from app.ai.guard import complete_json
-from app.ai.insights.metrics import graph_hash
+from app.ai.insights.metrics import compute_metrics, graph_hash
 from app.ai.providers.registry import get_llm
 from app.ai.schemas import ReportSynthesis, SectionBody
 from app.ai.tokens import log_tokens
@@ -12,6 +12,30 @@ from app.models import Conversation, Edge, Message, Node, Report, Topic, Workspa
 
 SECTION_SYSTEM = "Summarize these research notes in markdown sentences. Cite claims as [n] using the given source numbers. Return JSON {\"text\": \"...\"}."
 SYNTH_SYSTEM = "Synthesize the section summaries. Cite claims as [n]. Return JSON with executive_summary, key_findings, open_questions, and conclusion."
+
+
+def _source_line(node: Node, number: int, limit: int) -> str:
+    body = (node.content_text or node.preview or node.notes or "")[:limit]
+    extra = ""
+    if node.notes and node.content_text:
+        extra += f"\nResearcher note: {node.notes[:200]}"
+    tags = ", ".join(load_json(node.tags_json, []))
+    if tags:
+        extra += f"\nTags: {tags}"
+    return f"[{number}] {node.title}\n{body}{extra}"
+
+
+def _insight_lines(nodes: list[Node], edges: list[Edge], titles: dict[str, str]) -> str:
+    metrics = compute_metrics([n.id for n in nodes], [(e.source_id, e.target_id) for e in edges])
+    lines = []
+    if metrics["hubs"]:
+        lines.append("- Most connected sources: " + ", ".join(titles[i] for i in metrics["hubs"] if i in titles))
+    if metrics["isolated"]:
+        lines.append("- Not yet connected to anything: " + ", ".join(titles[i] for i in metrics["isolated"][:6] if i in titles))
+    groups = [c for c in metrics["components"] if len(c) > 1]
+    if groups:
+        lines.append(f"- {len(groups)} connected cluster(s) in the researcher's graph")
+    return "\n".join(lines) or "- The graph has no connections yet, so no structural insights are available."
 
 
 async def build_report(db: Session, workspace_id: str):
@@ -57,13 +81,13 @@ async def build_report(db: Session, workspace_id: str):
                 node = next((item for item in nodes if item.id == node_id), None)
                 if node is None:
                     continue
-                member_lines.append(f"[{numbered[node.id]}] {node.title}\n{(node.content_text or node.notes or node.preview or '')[:500]}")
+                member_lines.append(_source_line(node, numbered[node.id], 500))
             prompt = f"Topic: {topic.label}\n" + "\n".join(member_lines)
             log_tokens("report-section", prompt)
             body = await complete_json(get_llm(), SECTION_SYSTEM, [{"role": "user", "content": prompt}], SectionBody)
             topic_bits.append((topic.label, body.text))
     elif nodes:
-        prompt = "\n".join(f"[{numbered[node.id]}] {node.title}\n{(node.content_text or node.notes or node.preview or '')[:400]}" for node in nodes)
+        prompt = "\n".join(_source_line(node, numbered[node.id], 400) for node in nodes)
         log_tokens("report-section", prompt)
         body = await complete_json(get_llm(), SECTION_SYSTEM, [{"role": "user", "content": prompt}], SectionBody)
         topic_bits.append(("Collected sources", body.text))
@@ -107,7 +131,7 @@ async def build_report(db: Session, workspace_id: str):
             "",
             "## Research Insights",
             "",
-            synthesis.key_findings,
+            _insight_lines(nodes, edges, titles),
             "",
             "## Open Questions",
             "",

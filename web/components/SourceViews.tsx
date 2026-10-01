@@ -2,6 +2,7 @@
 
 import { ExternalLink } from "lucide-react";
 import { categoryMeta } from "@/lib/categories";
+import { kindMeta, kindStat } from "@/lib/kinds";
 import { pageMatches } from "@/lib/search";
 import { useWorkspace } from "@/store/workspace";
 import { Mark } from "./Mark";
@@ -12,9 +13,10 @@ export function SourceViews() {
   const view = useWorkspace((state) => state.view);
   const query = useWorkspace((state) => state.query);
   const categoryFilter = useWorkspace((state) => state.categoryFilter);
+  const kindFilter = useWorkspace((state) => state.kindFilter);
   const focusOnNode = useWorkspace((state) => state.focusOnNode);
   const visible = pages.filter((page) =>
-    pageMatches(page, query, categoryFilter, groups.find((group) => group.id === page.group_id)?.name ?? ""),
+    pageMatches(page, query, categoryFilter, groups.find((group) => group.id === page.group_id)?.name ?? "", kindFilter),
   );
 
   if (visible.length === 0) {
@@ -32,6 +34,7 @@ export function SourceViews() {
           <thead className="sticky top-0 bg-ink text-xs uppercase tracking-wide text-mute">
             <tr>
               <th className="px-4 py-3 font-medium">Source</th>
+              <th className="px-4 py-3 font-medium">Type</th>
               <th className="px-4 py-3 font-medium">Category</th>
               <th className="px-4 py-3 font-medium">Group</th>
               <th className="px-4 py-3 font-medium">Tags</th>
@@ -53,13 +56,17 @@ export function SourceViews() {
                       </span>
                     </button>
                   </td>
+                  <td className="px-4 py-3 text-mute">
+                    <span className="block text-paper">{kindMeta(page.kind).noun}</span>
+                    <span className="text-xs">{kindStat(page)}</span>
+                  </td>
                   <td className="px-4 py-3" style={{ color: category.color }}>
                     {category.label}
                   </td>
                   <td className="px-4 py-3 text-mute">{group?.name ?? "—"}</td>
                   <td className="px-4 py-3 text-mute">{page.tags.map((tag) => `#${tag}`).join(" ")}</td>
                   <td className="px-4 py-3 text-right">
-                    <a className="inline-flex items-center gap-1 text-lime" href={page.url} target="_blank" rel="noreferrer">
+                    <a className="inline-flex items-center gap-1 text-focus" href={page.url} target="_blank" rel="noreferrer">
                       Open <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   </td>
@@ -93,7 +100,7 @@ export function SourceViews() {
               <span className="text-[11px] uppercase tracking-wide" style={{ color: category.color }}>
                 {category.label}
               </span>
-              <a className="text-sm text-lime" href={page.url} target="_blank" rel="noreferrer">
+              <a className="text-sm text-focus" href={page.url} target="_blank" rel="noreferrer">
                 Open
               </a>
             </div>

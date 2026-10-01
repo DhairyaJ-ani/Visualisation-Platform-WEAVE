@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { ExternalLink, Trash2 } from "lucide-react";
-import { CATEGORIES, GROUP_COLORS, RELATIONS } from "@/lib/categories";
-import { AiNotes } from "@/components/ai/AiNotes";
+import { CATEGORIES, GROUP_COLORS, RELATIONS, lightGroupColor } from "@/lib/categories";
+import { AiNoteDraft } from "@/components/ai/AiNoteDraft";
+import { KindDetails } from "@/components/KindDetails";
+import { NodeAiActions } from "@/components/ai/NodeAiActions";
+import { api } from "@/lib/api";
 import { buttonClass, fieldClass, primaryClass } from "@/lib/ui";
 import { useWorkspace } from "@/store/workspace";
 
@@ -45,6 +48,7 @@ export function Inspector({ open }: { open: boolean }) {
   const pages = useWorkspace((state) => state.nodes);
   const edges = useWorkspace((state) => state.edges);
   const groups = useWorkspace((state) => state.groups);
+  const workspace = useWorkspace((state) => state.workspace);
   const updateNode = useWorkspace((state) => state.updateNode);
   const duplicateNode = useWorkspace((state) => state.duplicateNode);
   const deleteNode = useWorkspace((state) => state.deleteNode);
@@ -98,6 +102,15 @@ export function Inspector({ open }: { open: boolean }) {
         <div className="mt-4">
           <p className="font-serif text-2xl">{selection.nodeIds.length} pages selected</p>
           <p className="mt-2 text-sm text-mute">Group them from the toolbar, or press Delete to remove the selection.</p>
+          {workspace && (
+            <div className="mt-4">
+              <AiNoteDraft
+                scope={`sel-${selection.nodeIds.join("-")}`}
+                label="Generate note for selection"
+                generate={() => api.generateWorkspaceNote(workspace.id, selection.nodeIds)}
+              />
+            </div>
+          )}
         </div>
       )}
       {!page && !edge && !group && selection.nodeIds.length <= 1 && (
@@ -105,6 +118,7 @@ export function Inspector({ open }: { open: boolean }) {
       )}
       {page && (
         <div className="mt-4 space-y-3">
+          <KindDetails page={page} />
           <label className="block text-xs text-mute" htmlFor="node-title">Title</label>
           <input
             id="node-title"
@@ -148,7 +162,7 @@ export function Inspector({ open }: { open: boolean }) {
           />
           <label className="block text-xs text-mute" htmlFor="node-notes">Notes</label>
           <textarea id="node-notes" className={`${fieldClass} min-h-28 resize-none`} value={notes} onChange={(event) => setNotes(event.target.value)} />
-          <AiNotes nodeId={page.id} />
+          <NodeAiActions page={page} />
           <div>
             <p className="mb-1 text-xs text-mute">Tags</p>
             <TagEditor tags={page.tags} onChange={(tags) => void updateNode(page.id, { tags })} />
@@ -242,7 +256,7 @@ export function Inspector({ open }: { open: boolean }) {
                 key={color}
                 type="button"
                 aria-label={`Group color ${color}`}
-                className={`h-7 w-7 rounded-full border ${group.color === color ? "border-lime" : "border-transparent"}`}
+                className={`h-7 w-7 rounded-full border ${lightGroupColor(group.color) === color ? "border-focus" : "border-transparent"}`}
                 style={{ background: color }}
                 onClick={() => void updateGroup(group.id, { color })}
               />
@@ -256,6 +270,7 @@ export function Inspector({ open }: { open: boolean }) {
             onChange={(event) => setGroupNotes(event.target.value)}
             onBlur={() => groupNotes !== group.notes && void updateGroup(group.id, { notes: groupNotes })}
           />
+          {workspace && <AiNoteDraft scope={group.id} label="Generate group note" generate={() => api.generateGroupNote(workspace.id, group.id)} />}
           <button className={primaryClass} type="button" onClick={() => void deleteGroup(group.id)}>
             Remove group
           </button>

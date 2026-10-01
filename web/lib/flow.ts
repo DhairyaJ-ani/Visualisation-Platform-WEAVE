@@ -1,5 +1,6 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { categoryMeta, relationColor, relationLabel } from "./categories";
+import { kindStat } from "./kinds";
 import { pageMatches } from "./search";
 import type { GraphEdge, PageNode, ResearchGroup } from "./types";
 
@@ -13,6 +14,10 @@ export type PageFlowData = {
   tags: string[];
   category: string;
   color: string;
+  kind: string;
+  stat: string;
+  thumbnail: string;
+  partial: boolean;
   dimmed: boolean;
 };
 
@@ -46,6 +51,7 @@ export function buildFlowNodes(
   onResize: GroupFlowData["onResize"],
   query: string,
   category: string | null,
+  kind: string | null = null,
 ): Node[] {
   const placed = groups.filter((group) => group.status !== "suggested" && group.status !== "dismissed");
   const visibleGroups = focusGroupId ? placed.filter((group) => group.id === focusGroupId) : placed;
@@ -93,7 +99,11 @@ export function buildFlowNodes(
         tags: page.tags,
         category: page.category,
         color: categoryMeta(page.category).color,
-        dimmed: !pageMatches(page, query, category, groupName),
+        kind: page.kind ?? "webpage",
+        stat: kindStat(page),
+        thumbnail: typeof page.meta?.thumbnail === "string" ? page.meta.thumbnail : "",
+        partial: page.meta?.status === "partial",
+        dimmed: !pageMatches(page, query, category, groupName, kind),
       } satisfies PageFlowData,
     };
   });
@@ -111,13 +121,13 @@ export function buildFlowEdges(edges: GraphEdge[], visibleNodeIds: Set<string>):
       type: "smoothstep",
       interactionWidth: 22,
       label: edge.status === "suggested" ? edge.reason || "Suggested" : edge.label.trim() || relationLabel(edge.relation),
-      labelStyle: { fill: "#f4f1e8", fontSize: 11, fontWeight: 600 },
-      labelBgStyle: { fill: "#121614", fillOpacity: 0.96 },
+      labelStyle: { fill: "#1f2937", fontSize: 11, fontWeight: 600 },
+      labelBgStyle: { fill: "#ffffff", fillOpacity: 0.96, stroke: "#d5dae2" },
       labelBgPadding: [7, 4] as [number, number],
       labelBgBorderRadius: 999,
       markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: relationColor(edge.relation) },
       style: {
-        stroke: edge.status === "suggested" ? "#c6f54e" : relationColor(edge.relation),
+        stroke: edge.status === "suggested" ? "#526b12" : relationColor(edge.relation),
         strokeWidth: edge.status === "suggested" ? 1.4 : 1.7,
         strokeDasharray: edge.status === "suggested" ? "6 5" : undefined,
       },

@@ -22,6 +22,7 @@ class ReasonItem(BaseModel):
     a: str
     b: str
     reason: str
+    relation: str = "related"
 
 
 class SuggestionReasons(BaseModel):
@@ -62,3 +63,36 @@ class ReportSynthesis(BaseModel):
     key_findings: str
     open_questions: list[str]
     conclusion: str
+
+
+class PageAnalysis(BaseModel):
+    main_topic: str
+    keywords: list[str] = Field(default_factory=list)
+    page_type: str = "article"
+    summary: str = ""
+    concepts: list[str] = Field(default_factory=list)
+    entities: list[str] = Field(default_factory=list)
+
+
+class PlanStep(BaseModel):
+    agent: str
+    reason: str = ""
+
+
+class AgentPlan(BaseModel):
+    steps: list[PlanStep] = Field(default_factory=list)
+
+
+class AgentIn(BaseModel):
+    message: str
+    conversation_id: str | None = None
+    node_ids: list[str] | None = None
+
+
+class NotePatch(BaseModel):
+    content: str
+
+
+class WorkspaceNoteIn(BaseModel):
+    group_id: str | None = None
+    node_ids: list[str] | None = None

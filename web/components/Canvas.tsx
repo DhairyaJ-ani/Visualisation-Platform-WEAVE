@@ -35,6 +35,7 @@ function FlowCanvas() {
   const focusTick = useWorkspace((state) => state.focusTick);
   const query = useWorkspace((state) => state.query);
   const categoryFilter = useWorkspace((state) => state.categoryFilter);
+  const kindFilter = useWorkspace((state) => state.kindFilter);
   const workspaceId = useWorkspace((state) => state.workspace?.id);
   const setSelection = useWorkspace((state) => state.setSelection);
   const addConnection = useWorkspace((state) => state.addConnection);
@@ -83,6 +84,7 @@ function FlowCanvas() {
     focusGroupId,
     query,
     categoryFilter,
+    kindFilter,
     pages: pages.map((page) => [
       page.id,
       page.x,
@@ -106,14 +108,14 @@ function FlowCanvas() {
     if (shouldFocus) tickRef.current = focusTick;
     setNodes((current) => {
       const selected = new Set(current.filter((node) => node.selected).map((node) => node.id));
-      const built = buildFlowNodes(pages, groups, focusGroupId, onResize, query, categoryFilter);
+      const built = buildFlowNodes(pages, groups, focusGroupId, onResize, query, categoryFilter, kindFilter);
       for (const node of built) node.selected = shouldFocus ? node.id === focusNodeId : selected.has(node.id);
       return built;
     });
     setEdges((current) => {
       const selected = new Set(current.filter((edge) => edge.selected).map((edge) => edge.id));
       const visible = new Set(
-        buildFlowNodes(pages, groups, focusGroupId, onResize, query, categoryFilter)
+        buildFlowNodes(pages, groups, focusGroupId, onResize, query, categoryFilter, kindFilter)
           .filter((node) => node.type === "page")
           .map((node) => node.id),
       );
@@ -129,7 +131,7 @@ function FlowCanvas() {
         });
       });
     }
-  }, [structureKey, focusTick, focusNodeId, fitView, setNodes, setEdges, pages, groups, focusGroupId, onResize, query, categoryFilter, graphEdges]);
+  }, [structureKey, focusTick, focusNodeId, fitView, setNodes, setEdges, pages, groups, focusGroupId, onResize, query, categoryFilter, kindFilter, graphEdges]);
 
   useEffect(() => {
     if (!workspaceId || pages.length === 0 || focusNodeId) return;
@@ -185,24 +187,24 @@ function FlowCanvas() {
       panOnDrag={selectMode ? [1, 2] : true}
       selectionKeyCode={selectMode ? null : "Shift"}
       panOnScroll
-      colorMode="dark"
+      colorMode="light"
       proOptions={{ hideAttribution: false }}
       isValidConnection={(connection) => connection.source !== connection.target}
     >
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1.15} color="#3c463f" />
+      <Background variant={BackgroundVariant.Dots} gap={22} size={1.15} color="#d5dbd1" />
       <Controls showInteractive={false} />
       <MiniMap
         pannable
         zoomable
-        maskColor="rgba(8,10,9,0.72)"
-        nodeColor={(node) => (node.type === "cluster" ? "#314038" : categoryMeta(String(node.data?.category ?? "reference")).color)}
+        maskColor="rgba(244,245,239,0.7)"
+        nodeColor={(node) => (node.type === "cluster" ? "#cfd8c8" : categoryMeta(String(node.data?.category ?? "reference")).color)}
       />
       {pages.length === 0 && (
         <Panel position="top-center">
           <div className="mt-16 max-w-sm rounded-2xl border border-line bg-panel/95 px-5 py-4 text-center shadow-card">
             <p className="font-serif text-2xl text-paper">This map is empty</p>
             <p className="mt-2 text-sm leading-relaxed text-mute">
-              Add a page from the toolbar, or collect open tabs with the browser extension. Drag between the lime handles to connect sources.
+              Add a page from the toolbar, or collect open tabs with the browser extension. Drag between the blue handles to connect sources.
             </p>
           </div>
         </Panel>
@@ -218,7 +220,7 @@ function FlowCanvas() {
             ))}
           </div>
           <p className="map-hint">
-            {selectMode ? "Drag to select pages, then group them." : "Shift-click to select. Drag a lime handle to connect."}
+            {selectMode ? "Drag to select pages, then group them." : "Shift-click to select. Drag a blue handle to connect."}
           </p>
         </Panel>
       )}

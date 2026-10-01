@@ -1,7 +1,8 @@
 from app.ai.providers.anthropic_llm import AnthropicLLM
 from app.ai.providers.embeddings_api import OpenAIEmbeddingClient
 from app.ai.providers.embeddings_local import HashEmbeddingClient, LocalModelEmbeddingClient
-from app.ai.providers.fake_llm import FakeLLM
+from app.ai.providers.gemini_llm import GeminiEmbeddingClient, GeminiLLM
+from app.ai.providers.fake_llm import ExtractiveLLM, FakeLLM
 from app.ai.providers.ollama_llm import OllamaLLM
 from app.ai.providers.openai_llm import OpenAILLM
 from app.settings import Settings, get_settings
@@ -48,14 +49,37 @@ def get_vector_store():
     return _store
 
 
-def build_llm(settings: Settings):
+DEFAULT_MODELS = {"gemini": "gemini-2.5-flash", "openai": "gpt-4o-mini", "anthropic": "claude-sonnet-5-5", "ollama": "llama3.1"}
+
+
+def resolve_provider(settings: Settings) -> str:
+    """`auto` picks a hosted model when a key is set, otherwise the offline extractive model."""
     provider = settings.llm_provider
+    if provider in {"gemini", "openai", "anthropic"} and not settings.llm_api_key:
+        return "offline"  # no key yet: stay usable instead of failing every request
+    if provider != "auto":
+        return provider
+    if settings.llm_api_key:
+        if settings.llm_api_key.startswith("AIza"):
+            return "gemini"
+        return "anthropic" if settings.llm_api_key.startswith("sk-ant") else "openai"
+    return "offline"
+
+
+def build_llm(settings: Settings):
+    provider = resolve_provider(settings)
+    if provider in DEFAULT_MODELS and not settings.llm_model:
+        settings = settings.model_copy(update={"llm_model": DEFAULT_MODELS[provider]})
+    if provider == "offline":
+        return ExtractiveLLM()
     if provider == "fake":
         return FakeLLM()
     if provider == "openai":
         return OpenAILLM(settings)
     if provider == "anthropic":
         return AnthropicLLM(settings)
+    if provider == "gemini":
+        return GeminiLLM(settings)
     if provider == "ollama":
         return OllamaLLM(settings)
     raise RuntimeError(f"unknown LLM_PROVIDER {provider}")
@@ -64,13 +88,15 @@ def build_llm(settings: Settings):
 def build_embed(settings: Settings):
     if settings.embed_provider == "openai":
         return OpenAIEmbeddingClient(settings)
+    if settings.embed_provider == "gemini":
+        return GeminiEmbeddingClient(settings)
     if settings.embed_provider == "local":
         return LocalModelEmbeddingClient(settings.embed_model)
     return HashEmbeddingClient()
 
 
 def llm_configured(settings: Settings) -> bool:
-    if settings.llm_provider in {"fake", "ollama"}:
+    if resolve_provider(settings) in {"fake", "offline", "ollama"}:
         return True
     return bool(settings.llm_api_key)
 
@@ -78,7 +104,7 @@ def llm_configured(settings: Settings) -> bool:
 def embed_configured(settings: Settings) -> bool:
     if settings.embed_provider == "hash":
         return True
-    if settings.embed_provider == "openai":
+    if settings.embed_provider in {"openai", "gemini"}:
         return bool(settings.embed_api_key or settings.llm_api_key)
     if settings.embed_provider == "local":
         try:
@@ -96,3 +122,10 @@ def reset_singletons() -> None:
     _embed = None
     _store = None
     _llm_override = None
+
+
+def effective_threshold(settings: Settings) -> float:
+    """Similarity cut-off for suggestions. Lexical hash embeddings score lower than semantic ones."""
+    if settings.sim_threshold >= 0:
+        return settings.sim_threshold
+    return 0.15 if settings.embed_provider == "hash" else 0.55

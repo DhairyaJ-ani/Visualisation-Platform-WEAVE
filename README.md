@@ -1,59 +1,120 @@
 # Poyon
 
-A browser extension and visual research workspace. Pages become a map you can arrange, connect, group, annotate, search, and export. The map is stored locally and does not depend on an AI service.
+A browser extension and visual research workspace. Open tabs become nodes on a map you can arrange, connect, group, annotate, search and export. The map is stored locally in SQLite and **does not depend on an AI service**. An optional agentic AI layer sits on top of the graph and only ever *suggests* changes.
+
+```
+Browser tabs → Extension (collect, choose workspace) → Backend (dedupe by URL, store)
+             → Workspace graph (web app)  ←→  AI agents (suggest, answer, summarise)
+```
 
 ## Run it
 
-From the repository root, in two terminals:
+Three things run: the backend, the web app, and the extension (loaded into Chrome).
 
-```powershell
-python -m venv backend\.venv
-backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
+### Backend (port 8000)
+
+```bash
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.txt
+cd backend && .venv/bin/python -m uvicorn app.main:app --port 8000
 ```
 
-```powershell
-cd web
-npm install
-npm run dev
+(Windows: `backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000`.)
+
+### Web app (port 3000)
+
+```bash
+cd web && npm install && npm run dev
 ```
 
-If `npm install` fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, Node is not using the machine certificate store. Run the install with:
+If `npm install` fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, run it with `NODE_OPTIONS=--use-system-ca`.
+The site proxies `/api` to `http://127.0.0.1:8000` (override with `API_ORIGIN`).
 
-```powershell
-$env:NODE_OPTIONS="--use-system-ca"
-npm install
+### Browser extension
+
+```bash
+cd extension && npm install && npm run build
 ```
 
-Open http://localhost:3000. Create a workspace, or choose **Open a sample map**.
+In Chrome open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, choose `extension/dist`.
 
-The extension talks to `http://127.0.0.1:8000`. The site proxies `/api` to that same process.
+## Using the extension
 
-## Browser extension
+Open the popup on any page:
 
-```powershell
-cd extension
-npm install
-npm run build
+| Control | What it does |
+| --- | --- |
+| **Active workspace** | Every page you add goes to this workspace (and only this one). `＋` creates a new one. |
+| **View graph** | Opens `/w/<workspace id>` in the web app for the selected workspace. |
+| **Add current tab** | Saves the active tab. Text you highlighted on the page is saved as a quote; the optional note goes on the node. |
+| **Open tabs list** | Every http(s) tab in every window. Tabs that are probably not research (video, social, mail, search results) start unchecked; pages already in the workspace show "saved". |
+| **Add selected / Add all relevant** | Saves the checked tabs / all tabs that look like research. |
+| **Pause tracking** | Stops all automatic collection (right-click menu and "collect as I browse"). Manual adds from the popup keep working. The ON/OFF badge on the toolbar icon shows the state. |
+| **Save readable page text** | Captures the page heading, meta description and main text so search, RAG and AI can use them. Needs a one-time browser permission to read pages; if you decline, only titles and links are saved. |
+| **Collect pages as I browse** | Off by default. When on (and tracking is on) pages you visit are added automatically. |
+
+Collected per page: title, URL, domain, favicon, tab id, timestamp, workspace/session, and (with permission) heading, description, main text, selected text. **Never collected:** passwords, form field values, cookies, tokens, or any page that contains a password field (treated as a login page, so no text is taken).
+
+Adding a URL that is already in the workspace **updates** that node (title, favicon, text, selected quote) instead of creating a duplicate. URL identity ignores `www.`, the scheme, a trailing slash and `#fragment`. Your own title, notes, tags, group and position are never overwritten. You can still duplicate a node deliberately with **Duplicate** in the graph.
+
+Limits: Chrome does not let extensions read `chrome://` pages, the Web Store or the built-in PDF viewer, so those save title and URL only.
+
+## The workspace
+
+Pan, zoom, drag, connect (drag between handles), relationship types and labels, groups with resize, notes, tags, categories, **graph / list / grid** views, focused group view, search over titles, URLs, domains, notes, tags, groups, AI topics **and captured page text**, JSON / Markdown export, JSON import, session activity feed. The UI is a single light theme defined in `web/app/globals.css` (CSS variables) and mapped to Tailwind tokens in `web/tailwind.config.ts`.
+
+## AI layer
+
+All AI routes live under `/ai/*` and are optional (`AI_ENABLED=false` removes them). If the model is unreachable the API answers `503` with *"AI service unavailable. Your research workspace is still fully available."* and nothing else is affected.
+
+### Configure the model
+
+Copy `.env.example` to `backend/.env`, then set a key:
+
+```bash
+LLM_API_KEY=sk-ant-...        # Anthropic (default model claude-sonnet-5-5)
+# or LLM_API_KEY=sk-...       # OpenAI (default gpt-4o-mini)
+# or LLM_PROVIDER=ollama      # local Ollama
+EMBED_PROVIDER=openai         # optional: semantic embeddings (needs EMBED_API_KEY or LLM_API_KEY)
 ```
 
-In Chrome, open `chrome://extensions`, turn on Developer mode, and load `extension/dist`.
+With no key the **offline model** is used: page analysis, keywords, relationship reasons, notes and reports are computed from your pages with plain heuristics, and answers quote the best-matching passages of your own sources. It never invents content, but it is not an LLM; the assistant panel says so.
 
-The popup can add the current tab or a selection of open tabs, pause collection, and open the map. A right-click on a page also adds it to the active workspace when tracking is on.
+### Agents (`backend/app/ai/agents`)
+
+* **Research Orchestrator** (`orchestrator.py`) reads the request, picks agents (an LLM plan when a hosted model is configured; deterministic rules otherwise or if planning fails), runs them in order against the workspace tools, and returns one structured result with the plan, per-step status, tool trace and anything it created. A failing agent does not discard the others.
+* **Page Understanding** (`page_understanding.py`) returns JSON `{main_topic, keywords, page_type, summary, concepts, entities}` per page, cached by content hash and stored on the node.
+* **Graph Organization** (`graph_organization.py`) finds related pages, topics, clusters and relationship types. **Everything it makes is a suggestion** (`origin=ai`, `status=suggested`), shown dashed on the canvas, and does nothing until the user presses Accept. User connections always win; AI never edits or removes them.
+* **Research Assistant** (`research_assistant.py`) answers from RAG chunks plus one structured "card" per page (topic, keywords, tags, your notes, group, connections), with numbered citations that focus the node.
+* **Report** (`report_agent.py`) writes Research Objective, Executive Summary, Major Topics, Key Findings, Source Relationships, Research Insights, Open Questions, Conclusion and References.
+
+Tools (`tools.py`, callable by agents and visible in each response's trace): `get_workspace_info`, `get_nodes`, `get_edges`, `get_groups`, `get_notes`, `search_research`, `get_page_content`, `analyze_page`, `suggest_relationship`, `suggest_cluster`, `create_group` (suggested), `organize_graph`, `create_note`, `generate_notes`, `generate_report`. `GET /ai/agents` lists agents and tools.
+
+### RAG
+
+Captured text → cleaning → chunking (`ingest/`) → embeddings (`providers/`) → vector store (`store/`, in-memory by default, Chroma optional) → top-k retrieval scoped to the workspace → expansion along your connections → numbered sources → LLM. Pages are indexed in the background when added and lazily before any agent run, so a backend restart (which empties the in-memory store) costs nothing. Per-workspace privacy: `PATCH /ai/workspaces/{id}/privacy` can exclude a workspace or block domains from AI.
+
+### AI in the UI
+
+Toolbar **Assistant** opens a panel with *Assistant* (chat with sources and the agents used), *Suggestions* (Accept / Reject / Accept all), *Insights* (clusters, hubs and isolated pages computed from your graph, plus clearly-labelled unverified AI suggestions), and *Report* (generate, copy, download). The selected node has **Summarize / Find related / Generate note**; groups, multi-selections and the workspace can also generate notes. Generated notes are editable drafts and only join your notes when you press **Save to my notes**.
+
+## API additions
+
+`POST /workspaces/{id}/nodes` and `/nodes/bulk` now accept `description`, `heading`, `content_text`, `selected_text`, `tab_id`, `captured_at`, `source`, merge by URL and return `existing: true|false` per page. New AI routes: `POST /ai/workspaces/{id}/agent`, `GET /ai/agents`, `POST /ai/nodes/{id}/analyze`, `POST /ai/nodes/{id}/related`, `POST /ai/workspaces/{id}/notes/generate`, `GET /ai/workspaces/{id}/notes`, `PATCH|DELETE /ai/notes/{id}`, `POST /ai/notes/{id}/accept`, `POST /ai/workspaces/{id}/suggestions/accept-all|dismiss-all`. Existing: chat (SSE), suggestions, insights, report, reindex, privacy.
+
+Data model: `nodes.analysis` (JSON page analysis) was added (existing databases are migrated automatically); session events now record `tab_id`, `captured_at` and `source`, and a `page_updated` event for merges.
 
 ## Tests
 
-```powershell
-backend\.venv\Scripts\python.exe -m pytest backend\tests
+```bash
+cd backend && .venv/bin/python -m pytest tests
+cd web && npx tsc --noEmit
+cd extension && npx tsc --noEmit && npm run build
 ```
 
-## What is included
+## Known limitations
 
-- Chromium extension for collecting tabs and choosing the active workspace
-- Multiple research workspaces
-- Draggable graph, manual relationships, groups, notes, tags, and categories
-- Search, graph / list / grid views, and a focused group view
-- SQLite persistence, JSON and Markdown export, and JSON import
-- Session activity and a pause control for collection
-
-The desk works with no model attached. Set `AI_ENABLED=true` to mount research chat, suggested links, suggested notes, insights, and reports. Those stay off the canvas until you accept them. Copy `.env.example` for the provider settings. The default `fake` model and hash embeddings run offline.
+* The offline model is heuristic. For real summaries and comparisons configure an LLM key.
+* Hash embeddings match shared vocabulary, not meaning; use `EMBED_PROVIDER=openai` or `local` for semantic links.
+* Page text is read from the rendered DOM at the moment you add the tab. Pages that load content later, or sit behind a login form, may give little or no text.
+* The extension needs Chrome (Manifest V3). It has been type-checked and built, and its capture code was run against real pages, but loading it into Chrome is a manual step.

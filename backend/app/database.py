@@ -67,6 +67,9 @@ def _ensure_ai_columns() -> None:
         "nodes": {
             "content_text": "TEXT",
             "content_hash": "VARCHAR(64)",
+            "analysis": "TEXT",
+            "kind": "VARCHAR(16) DEFAULT 'webpage'",
+            "meta": "TEXT",
             "ai_status": "VARCHAR(16) DEFAULT 'none'",
             "ai_error": "TEXT",
         },

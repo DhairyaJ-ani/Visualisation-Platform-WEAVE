@@ -9,6 +9,7 @@ from app.main import app
 def test_core_research_flow(tmp_path, monkeypatch):
     url = f"sqlite:///{(tmp_path / 't.db').as_posix()}"
     monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("AI_ENABLED", "false")
     init_db(url)
     client = TestClient(app)
     client.__enter__()

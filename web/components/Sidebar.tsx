@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EVENT_LABELS } from "@/lib/categories";
+import { AiNoteDraft } from "./ai/AiNoteDraft";
 import { api } from "@/lib/api";
 import { fieldClass, primaryClass } from "@/lib/ui";
 import type { Workspace } from "@/lib/types";
@@ -88,6 +89,7 @@ export function Sidebar({ open }: { open: boolean }) {
               if (notes !== workspace.notes) void updateWorkspace({ notes });
             }}
           />
+          <AiNoteDraft scope={workspace.id} label="Generate workspace note" generate={() => api.generateWorkspaceNote(workspace.id)} load={() => api.workspaceNotes(workspace.id)} />
           <button
             className={`${primaryClass} w-full`}
             type="button"

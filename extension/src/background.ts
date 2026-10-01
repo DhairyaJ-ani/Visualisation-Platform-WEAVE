@@ -1,50 +1,71 @@
-const DEFAULT_API = "http://127.0.0.1:8000";
+import { applyBadge, isWebUrl, loadSettings, api, pageKey } from "./api";
+import { capturePage, isLikelyResearch } from "./collect";
 
-function isWeb(url?: string) {
-  return !!url && /^https?:\/\//i.test(url);
+const recent = new Map<string, number>();
+const COOLDOWN_MS = 5 * 60 * 1000;
+
+async function syncBadge() {
+  const settings = await loadSettings();
+  applyBadge(settings.tracking);
 }
 
 chrome.runtime.onInstalled.addListener(() => {
+  void syncBadge();
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: "add-page",
-      title: "Add page to Poyon research",
-      contexts: ["page"],
-    });
+    chrome.contextMenus.create({ id: "add-page", title: "Add page to Poyon research", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "add-selection", title: "Add page with selected text to Poyon", contexts: ["selection"] });
   });
 });
+chrome.runtime.onStartup.addListener(() => void syncBadge());
 
+async function send(tab: chrome.tabs.Tab, source: "auto" | "context-menu", withSelection: boolean) {
+  const settings = await loadSettings();
+  if (!settings.workspaceId || !isWebUrl(tab.url)) return false;
+  const page = await capturePage(tab, { text: settings.includeText, selection: withSelection, source });
+  await api.addPages(settings.apiUrl, settings.workspaceId, [page]);
+  return true;
+}
+
+function flash(text: string, color: string) {
+  chrome.action.setBadgeText({ text });
+  chrome.action.setBadgeBackgroundColor({ color });
+  setTimeout(() => void syncBadge(), 1600);
+}
+
+// Right-click collection. Paused tracking stops it; the popup buttons stay available for deliberate adds.
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId !== "add-page" || !tab?.url || !isWeb(tab.url)) return;
-  void chrome.storage.local.get(["apiUrl", "workspaceId", "tracking"], async (stored) => {
-    const tracking = stored.tracking !== false;
-    if (!tracking) {
-      chrome.action.setBadgeText({ text: "OFF" });
-      chrome.action.setBadgeBackgroundColor({ color: "#6e4b32" });
-      return;
-    }
-    const workspaceId = stored.workspaceId as string | undefined;
-    const apiUrl = (stored.apiUrl as string | undefined) || DEFAULT_API;
-    if (!workspaceId) {
-      chrome.action.setBadgeText({ text: "!" });
-      chrome.action.setBadgeBackgroundColor({ color: "#6e4b32" });
-      return;
-    }
+  if (!tab) return;
+  void (async () => {
+    const settings = await loadSettings();
+    if (!settings.tracking) return flash("OFF", "#6b7280");
+    if (!settings.workspaceId) return flash("!", "#d97706");
     try {
-      const response = await fetch(`${apiUrl}/workspaces/${workspaceId}/nodes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: tab.title || "",
-          url: tab.url,
-          favicon: tab.favIconUrl || "",
-        }),
-      });
-      chrome.action.setBadgeText({ text: response.ok ? "OK" : "ERR" });
-      chrome.action.setBadgeBackgroundColor({ color: response.ok ? "#3d4a22" : "#6e3232" });
-      setTimeout(() => chrome.action.setBadgeText({ text: "" }), 1600);
+      await send(tab, "context-menu", info.menuItemId === "add-selection");
+      flash("OK", "#16a34a");
     } catch {
-      chrome.action.setBadgeText({ text: "ERR" });
+      flash("ERR", "#dc2626");
     }
-  });
+  })();
+});
+
+// Automatic collection: only when tracking is ON *and* "Collect pages as I browse" is enabled in the popup.
+chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
+  if (change.status !== "complete" || !tab.active || !isWebUrl(tab.url) || !isLikelyResearch(tab.url!)) return;
+  void (async () => {
+    const settings = await loadSettings();
+    if (!settings.tracking || !settings.autoCollect || !settings.workspaceId) return;
+    const key = `${settings.workspaceId}|${pageKey(tab.url!)}`;
+    const last = recent.get(key) ?? 0;
+    if (Date.now() - last < COOLDOWN_MS) return;
+    recent.set(key, Date.now());
+    try {
+      await send(tab, "auto", false);
+    } catch {
+      recent.delete(key);
+    }
+  })();
+});
+
+chrome.storage.onChanged.addListener((changes) => {
+  if ("tracking" in changes) applyBadge(Boolean(changes.tracking.newValue));
 });

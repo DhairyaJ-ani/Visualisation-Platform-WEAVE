@@ -1,9 +1,11 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
-import { Download, LayoutGrid, List, MousePointer2, Network, Plus, Rows3, Search, Shapes } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Download, LayoutGrid, List, MousePointer2, Network, Plus, Rows3, Search, Shapes, Sparkles } from "lucide-react";
 import { CATEGORIES, GROUP_COLORS } from "@/lib/categories";
-import { downloadExport } from "@/lib/api";
+import { KINDS } from "@/lib/kinds";
+import { api, downloadExport } from "@/lib/api";
+import { useAi } from "@/store/ai";
 import { groupMatches, pageMatches } from "@/lib/search";
 import { buttonClass, fieldClass, primaryClass } from "@/lib/ui";
 import { useWorkspace } from "@/store/workspace";
@@ -22,6 +24,8 @@ export function Toolbar({
   const setQuery = useWorkspace((state) => state.setQuery);
   const categoryFilter = useWorkspace((state) => state.categoryFilter);
   const setCategoryFilter = useWorkspace((state) => state.setCategoryFilter);
+  const kindFilter = useWorkspace((state) => state.kindFilter);
+  const setKindFilter = useWorkspace((state) => state.setKindFilter);
   const view = useWorkspace((state) => state.view);
   const setView = useWorkspace((state) => state.setView);
   const selectMode = useWorkspace((state) => state.selectMode);
@@ -35,6 +39,8 @@ export function Toolbar({
   const selection = useWorkspace((state) => state.selection);
   const createGroup = useWorkspace((state) => state.createGroup);
   const addPage = useWorkspace((state) => state.addPage);
+  const linkCount = edges.filter((edge) => (edge.status ?? "active") === "active").length;
+  const groupCount = groups.filter((group) => (group.status ?? "active") === "active").length;
   const [grouping, setGrouping] = useState(false);
   const [groupName, setGroupName] = useState("Group");
   const [groupColor, setGroupColor] = useState(GROUP_COLORS[0]);
@@ -42,6 +48,33 @@ export function Toolbar({
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+
+  const aiEnabled = useAi((state) => state.enabled);
+  const openAssistant = useAi((state) => state.openPanel);
+  const pendingSuggestions = useAi((state) => state.suggestions.edges.length + state.suggestions.groups.length);
+  const [contentHits, setContentHits] = useState<{ id: string; title: string; subtitle: string }[]>([]);
+
+  // Captured page text and AI topics live on the server; search them there and merge with the instant local matches.
+  useEffect(() => {
+    const term = query.trim();
+    if (!term || !workspace) {
+      setContentHits([]);
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      api
+        .search(term)
+        .then((rows) => {
+          if (live) setContentHits(rows.filter((row) => row.kind === "node" && row.workspace_id === workspace.id));
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, workspace]);
 
   const hits = useMemo(() => {
     if (!query.trim()) return [];
@@ -53,8 +86,13 @@ export function Toolbar({
       .filter((group) => groupMatches(group, query))
       .slice(0, 3)
       .map((group) => ({ kind: "group" as const, id: group.id, title: group.name, subtitle: "Group" }));
-    return [...groupHits, ...pageHits];
-  }, [groups, pages, query]);
+    const seen = new Set(pageHits.map((hit) => hit.id));
+    const extra = contentHits
+      .filter((hit) => !seen.has(hit.id) && pages.some((page) => page.id === hit.id))
+      .slice(0, 6)
+      .map((hit) => ({ kind: "node" as const, id: hit.id, title: hit.title, subtitle: hit.subtitle }));
+    return [...groupHits, ...pageHits, ...extra];
+  }, [contentHits, groups, pages, query]);
 
   async function onCreateGroup(event: FormEvent) {
     event.preventDefault();
@@ -109,7 +147,7 @@ export function Toolbar({
         <input
           className={`${fieldClass} pl-8`}
           value={query}
-          placeholder="Search titles, notes, tags, domains"
+          placeholder="Search titles, notes, tags, topics, page text"
           aria-label="Search this workspace"
           onChange={(event) => {
             setQuery(event.target.value);
@@ -146,6 +184,19 @@ export function Toolbar({
             ))}
           </div>
         )}
+      </div>
+      <div className="flex gap-1" role="group" aria-label="Filter by type">
+        {[{ id: null, label: "All" }, ...KINDS].map((item) => (
+          <button
+            key={item.id ?? "all"}
+            type="button"
+            aria-pressed={kindFilter === item.id}
+            className={`rounded-full border px-2.5 py-1 text-xs ${kindFilter === item.id ? "border-focus bg-lime font-medium text-onaccent" : "border-line bg-white text-mute hover:bg-subtle"}`}
+            onClick={() => setKindFilter(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
       <select
         className={fieldClass}
@@ -192,7 +243,7 @@ export function Toolbar({
             type="button"
             aria-pressed={view === id}
             title={label}
-            className={`rounded-md px-2 py-1.5 ${view === id ? "bg-lime text-ink" : "text-mute hover:text-paper"}`}
+            className={`rounded-md px-2 py-1.5 ${view === id ? "bg-accent text-onaccent" : "text-mute hover:text-paper"}`}
             onClick={() => setView(id)}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
@@ -229,7 +280,7 @@ export function Toolbar({
         </button>
       )}
       <button
-        className={`${buttonClass} ${selectMode ? "border-lime text-lime" : ""}`}
+        className={`${buttonClass} ${selectMode ? "border-lime text-focus" : ""}`}
         type="button"
         aria-pressed={selectMode}
         onClick={() => setSelectMode(!selectMode)}
@@ -242,8 +293,8 @@ export function Toolbar({
         Arrange
       </button>
       <span className="hidden text-xs text-mute xl:inline">
-        {pages.length} {pages.length === 1 ? "page" : "pages"} · {edges.length} {edges.length === 1 ? "link" : "links"} · {groups.length}{" "}
-        {groups.length === 1 ? "group" : "groups"}
+        {pages.length} {pages.length === 1 ? "page" : "pages"} · {linkCount} {linkCount === 1 ? "link" : "links"} · {groupCount}{" "}
+        {groupCount === 1 ? "group" : "groups"}
       </span>
       <div className="relative">
         <button className={primaryClass} type="button" onClick={() => setAdding((open) => !open)}>
@@ -274,6 +325,12 @@ export function Toolbar({
         <Download className="h-4 w-4" />
         Markdown
       </button>
+      {aiEnabled && (
+        <button className={buttonClass} type="button" onClick={() => openAssistant()}>
+          <Sparkles className="h-4 w-4 text-focus" />
+          Assistant{pendingSuggestions > 0 ? ` · ${pendingSuggestions}` : ""}
+        </button>
+      )}
       <button className={`${buttonClass} min-[1081px]:hidden`} onClick={onOpenInspector} type="button">
         Details
       </button>

@@ -99,7 +99,7 @@ export default function HomePage() {
       </header>
       <main className="mx-auto grid max-w-6xl gap-12 px-6 pb-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
         <section>
-          <p className="mb-3 text-sm text-lime">Visual research workspace</p>
+          <p className="mb-3 text-sm text-focus">Visual research workspace</p>
           <h1 className="max-w-xl font-serif text-5xl leading-[0.98] tracking-tight sm:text-7xl">Research, arranged as a map.</h1>
           <div className="hero-map mt-6" aria-hidden="true">
             <span className="hero-node hero-node-a">Paper</span>
@@ -209,7 +209,7 @@ export default function HomePage() {
                     {typeof workspace.group_count === "number" ? ` · ${countLabel(workspace.group_count, "group")}` : ""}
                   </span>
                 </span>
-                <span className="ml-3 h-10 w-1.5 shrink-0 rounded-full" style={{ background: workspace.color || "#d6ff4a" }} />
+                <span className="ml-3 h-10 w-1.5 shrink-0 rounded-full" style={{ background: !workspace.color || workspace.color.toLowerCase() === "#d6ff4a" ? "#d6ff4a" : workspace.color }} />
               </button>
             ))}
           </div>
@@ -222,7 +222,7 @@ export default function HomePage() {
           ["3", "Arrange the map", "Move pages, draw relationships, group them, and export JSON or Markdown. Reopen the workspace and the layout is still there."],
         ].map(([step, title, copy]) => (
           <article key={step} className="rounded-2xl border border-line p-4">
-            <p className="font-serif text-3xl text-lime">{step}</p>
+            <p className="font-serif text-3xl text-focus">{step}</p>
             <h2 className="mt-2 font-medium">{title}</h2>
             <p className="mt-2 text-sm leading-relaxed text-mute">{copy}</p>
           </article>

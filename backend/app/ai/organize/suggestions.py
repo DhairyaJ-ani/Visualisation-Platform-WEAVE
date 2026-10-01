@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.ai.guard import complete_json
 from app.ai.organize.clustering import cluster_vectors
 from app.ai.organize.similarity import top_neighbor_pairs
-from app.ai.providers.registry import get_llm, get_vector_store
+from app.ai.providers.registry import effective_threshold, get_llm, get_vector_store
 from app.ai.schemas import ClusterLabel, SuggestionReasons
 from app.ai.tokens import clamp_words, log_tokens
 from app.ai.jsonutil import dump_json, load_json
@@ -19,7 +19,7 @@ async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
     existing = {tuple(sorted((edge.source_id, edge.target_id))): edge for edge in edges}
     pairs = [
         pair
-        for pair in top_neighbor_pairs(vectors, k=3, threshold=settings.sim_threshold)
+        for pair in top_neighbor_pairs(vectors, k=3, threshold=effective_threshold(settings))
         if pair[0] in nodes and pair[1] in nodes
     ]
     fresh = [pair for pair in pairs if tuple(sorted((pair[0], pair[1]))) not in existing]
@@ -29,13 +29,14 @@ async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
         key = tuple(sorted((left, right)))
         if key in existing:
             continue
-        reason = clamp_words(reasons.get(key, "These pages share a concept."), 25)
+        reason, relation = reasons.get(key, ("These pages share a concept.", "related"))
+        reason = clamp_words(reason, 25)
         db.add(
             Edge(
                 workspace_id=workspace_id,
                 source_id=key[0],
                 target_id=key[1],
-                relation="related",
+                relation=relation,
                 label=reason[:160],
                 origin="ai",
                 status="suggested",
@@ -68,7 +69,7 @@ async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
             db.delete(group)
     db.query(Topic).filter(Topic.workspace_id == workspace_id).delete(synchronize_session=False)
 
-    clusters = cluster_vectors(vectors, distance_threshold=max(0.05, 1 - settings.sim_threshold))
+    clusters = cluster_vectors(vectors, distance_threshold=max(0.05, 1 - effective_threshold(settings)))
     topic_count = 0
     group_count = 0
     for members in clusters:
@@ -93,7 +94,7 @@ async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
             Group(
                 workspace_id=workspace_id,
                 name=label.label[:160] or "Topic",
-                color="#243028",
+                color="#e8f0fe",
                 x=left,
                 y=top,
                 width=max(320, (max(xs) if xs else left) + 240 - left),
@@ -108,21 +109,25 @@ async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
     return {"suggested_edges": created, "suggested_groups": group_count, "topics": topic_count}
 
 
-async def _reasons(pairs: list[tuple[str, str, float]], nodes: dict[str, Node]) -> dict[tuple[str, str], str]:
+async def _reasons(pairs: list[tuple[str, str, float]], nodes: dict[str, Node]) -> dict[tuple[str, str], tuple[str, str]]:
     lines = ["Name the shared concept for each pair in 25 words or fewer."]
     for left, right, _score in pairs:
         lines.append(f"PAIR {left} {right}")
-        lines.append(f"A: {nodes[left].title}\n{(nodes[left].content_text or '')[:400]}")
-        lines.append(f"B: {nodes[right].title}\n{(nodes[right].content_text or '')[:400]}")
+        lines.append(f"A: {nodes[left].title}\n{_blurb(nodes[left])}")
+        lines.append(f"B: {nodes[right].title}\n{_blurb(nodes[right])}")
     prompt = "\n".join(lines)
     log_tokens("suggestions", prompt)
     parsed = await complete_json(
         get_llm(),
-        "Return JSON items with a, b, and reason. reason names the shared concept in 25 words or fewer.",
+        "Return JSON items with a, b, reason, and relation. reason names the shared concept in 25 words or fewer. relation is one of related, supports, reference.",
         [{"role": "user", "content": prompt}],
         SuggestionReasons,
     )
-    return {tuple(sorted((item.a, item.b))): item.reason for item in parsed.items}
+    allowed = {"related", "supports", "reference"}
+    return {
+        tuple(sorted((item.a, item.b))): (item.reason, item.relation if item.relation in allowed else "related")
+        for item in parsed.items
+    }
 
 
 async def _label(members: list[str], nodes: dict[str, Node]) -> ClusterLabel:
@@ -131,7 +136,7 @@ async def _label(members: list[str], nodes: dict[str, Node]) -> ClusterLabel:
         node = nodes.get(node_id)
         if node is None:
             continue
-        lines.append(f"- {node.title}: {(node.content_text or '')[:280]}")
+        lines.append(f"- {node.title}: {_blurb(node)[:280]}")
     prompt = "\n".join(lines)
     log_tokens("cluster-label", prompt)
     parsed = await complete_json(
@@ -143,3 +148,7 @@ async def _label(members: list[str], nodes: dict[str, Node]) -> ClusterLabel:
     words = parsed.label.split()
     label = " ".join(words[:4]) if words else "Shared Theme"
     return ClusterLabel(label=label, description=parsed.description)
+
+
+def _blurb(node: Node) -> str:
+    return (node.content_text or node.preview or node.notes or "")[:400]

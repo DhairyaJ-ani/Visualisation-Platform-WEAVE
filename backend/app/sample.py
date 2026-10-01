@@ -24,7 +24,7 @@ def create_sample(db: Session) -> Workspace:
         id=new_id(),
         workspace_id=workspace.id,
         name="Clinical sources",
-        color="#243028",
+        color="#e8f0fe",
         notes="Primary material on data, regulation, and privacy.",
         x=40,
         y=40,

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ResearchMind } from "./ai/ResearchMind";
+import { AssistantPanel } from "./ai/AssistantPanel";
+import { SuggestionBanner } from "./ai/SuggestionBanner";
 import { Canvas } from "./Canvas";
 import { Inspector } from "./Inspector";
 import { Sidebar } from "./Sidebar";
@@ -37,6 +38,17 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
     };
   }, [id, focus, group, openWorkspace, focusOnGroup, focusOnNode]);
 
+  // The extension adds pages from outside this tab; pick them up when the user returns here.
+  useEffect(() => {
+    const onFocus = () => document.visibilityState === "visible" && void useWorkspace.getState().refresh();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Delete") return;
@@ -57,7 +69,7 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
     <div className="app-shell">
       {(sidebarOpen || inspectorOpen) && (
         <button
-          className="fixed inset-0 z-20 bg-black/50 min-[1081px]:hidden"
+          className="fixed inset-0 z-20 bg-slate-900/30 min-[1081px]:hidden"
           aria-label="Close panels"
           onClick={() => {
             setSidebarOpen(false);
@@ -77,13 +89,14 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
             </div>
           </div>
         )}
+        {!loading && workspace && <SuggestionBanner />}
         {!loading && workspace && (view === "graph" ? <Canvas /> : <SourceViews />)}
         {(error || status || undo) && workspace && (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-3">
             <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-panel/95 px-3 py-1.5 text-sm shadow-card">
               <span>{error ?? status}</span>
               {undo && (
-                <button className="text-lime" type="button" onClick={() => void runUndo()}>
+                <button className="text-focus" type="button" onClick={() => void runUndo()}>
                   Undo
                 </button>
               )}
@@ -95,7 +108,7 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
         )}
       </main>
       <Inspector open={inspectorOpen} />
-      <ResearchMind />
+      <AssistantPanel />
     </div>
   );
 }
