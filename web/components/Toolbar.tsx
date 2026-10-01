@@ -1,0 +1,282 @@
+"use client";
+
+import { FormEvent, useMemo, useState } from "react";
+import { Download, LayoutGrid, List, MousePointer2, Network, Plus, Rows3, Search, Shapes } from "lucide-react";
+import { CATEGORIES, GROUP_COLORS } from "@/lib/categories";
+import { downloadExport } from "@/lib/api";
+import { groupMatches, pageMatches } from "@/lib/search";
+import { buttonClass, fieldClass, primaryClass } from "@/lib/ui";
+import { useWorkspace } from "@/store/workspace";
+
+export function Toolbar({
+  onOpenSidebar,
+  onOpenInspector,
+}: {
+  onOpenSidebar: () => void;
+  onOpenInspector: () => void;
+}) {
+  const workspace = useWorkspace((state) => state.workspace);
+  const pages = useWorkspace((state) => state.nodes);
+  const groups = useWorkspace((state) => state.groups);
+  const query = useWorkspace((state) => state.query);
+  const setQuery = useWorkspace((state) => state.setQuery);
+  const categoryFilter = useWorkspace((state) => state.categoryFilter);
+  const setCategoryFilter = useWorkspace((state) => state.setCategoryFilter);
+  const view = useWorkspace((state) => state.view);
+  const setView = useWorkspace((state) => state.setView);
+  const selectMode = useWorkspace((state) => state.selectMode);
+  const setSelectMode = useWorkspace((state) => state.setSelectMode);
+  const arrange = useWorkspace((state) => state.arrange);
+  const edges = useWorkspace((state) => state.edges);
+  const focusGroupId = useWorkspace((state) => state.focusGroupId);
+  const setFocusGroup = useWorkspace((state) => state.setFocusGroup);
+  const focusOnNode = useWorkspace((state) => state.focusOnNode);
+  const focusOnGroup = useWorkspace((state) => state.focusOnGroup);
+  const selection = useWorkspace((state) => state.selection);
+  const createGroup = useWorkspace((state) => state.createGroup);
+  const addPage = useWorkspace((state) => state.addPage);
+  const [grouping, setGrouping] = useState(false);
+  const [groupName, setGroupName] = useState("Group");
+  const [groupColor, setGroupColor] = useState(GROUP_COLORS[0]);
+  const [adding, setAdding] = useState(false);
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  const hits = useMemo(() => {
+    if (!query.trim()) return [];
+    const pageHits = pages
+      .filter((page) => pageMatches(page, query, null, groups.find((group) => group.id === page.group_id)?.name ?? ""))
+      .slice(0, 6)
+      .map((page) => ({ kind: "node" as const, id: page.id, title: page.title, subtitle: page.domain }));
+    const groupHits = groups
+      .filter((group) => groupMatches(group, query))
+      .slice(0, 3)
+      .map((group) => ({ kind: "group" as const, id: group.id, title: group.name, subtitle: "Group" }));
+    return [...groupHits, ...pageHits];
+  }, [groups, pages, query]);
+
+  async function onCreateGroup(event: FormEvent) {
+    event.preventDefault();
+    const selected = pages.filter((page) => selection.nodeIds.includes(page.id));
+    if (selected.length === 0) return;
+    const minX = Math.min(...selected.map((page) => page.x));
+    const minY = Math.min(...selected.map((page) => page.y));
+    const maxX = Math.max(...selected.map((page) => page.x));
+    const maxY = Math.max(...selected.map((page) => page.y));
+    const x = minX - 28;
+    const y = minY - 58;
+    await createGroup({
+      name: groupName.trim() || "Group",
+      color: groupColor,
+      nodeIds: selected.map((page) => page.id),
+      x,
+      y,
+      width: Math.max(320, maxX + 240 + 28 - x),
+      height: Math.max(220, maxY + 170 + 36 - y),
+    });
+    setGrouping(false);
+    setGroupName("Group");
+  }
+
+  async function onAddPage(event: FormEvent) {
+    event.preventDefault();
+    if (!url.trim()) return;
+    const created = await addPage({ url: url.trim(), title: title.trim() });
+    if (created) {
+      setUrl("");
+      setTitle("");
+      setAdding(false);
+    }
+  }
+
+  async function onExport(format: "json" | "md") {
+    if (!workspace) return;
+    try {
+      await downloadExport(workspace.id, format, workspace.name);
+    } catch (error) {
+      useWorkspace.setState({ error: error instanceof Error ? error.message : "Export failed" });
+    }
+  }
+
+  return (
+    <header className="toolbar relative z-20 flex flex-wrap items-center gap-2 border-b border-line bg-ink/95 px-3 py-2">
+      <button className={`${buttonClass} min-[1081px]:hidden`} onClick={onOpenSidebar} type="button">
+        Maps
+      </button>
+      <div className="relative min-w-[200px] flex-1">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
+        <input
+          className={`${fieldClass} pl-8`}
+          value={query}
+          placeholder="Search titles, notes, tags, domains"
+          aria-label="Search this workspace"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSearchOpen(true);
+          }}
+          onFocus={() => setSearchOpen(true)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && hits[0]) {
+              event.preventDefault();
+              if (hits[0].kind === "group") focusOnGroup(hits[0].id);
+              else focusOnNode(hits[0].id);
+              setSearchOpen(false);
+            }
+            if (event.key === "Escape") setSearchOpen(false);
+          }}
+        />
+        {searchOpen && query.trim() && (
+          <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-line bg-panel shadow-card">
+            {hits.length === 0 && <p className="px-3 py-2 text-sm text-mute">Nothing matches.</p>}
+            {hits.map((hit) => (
+              <button
+                key={`${hit.kind}-${hit.id}`}
+                className="block w-full px-3 py-2 text-left hover:bg-card"
+                type="button"
+                onClick={() => {
+                  if (hit.kind === "group") focusOnGroup(hit.id);
+                  else focusOnNode(hit.id);
+                  setSearchOpen(false);
+                }}
+              >
+                <span className="block text-sm">{hit.title}</span>
+                <span className="text-xs text-mute">{hit.subtitle}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <select
+        className={fieldClass}
+        style={{ width: "auto" }}
+        aria-label="Filter by category"
+        value={categoryFilter ?? ""}
+        onChange={(event) => setCategoryFilter(event.target.value || null)}
+      >
+        <option value="">All categories</option>
+        {CATEGORIES.map((category) => (
+          <option key={category.id} value={category.id}>
+            {category.label}
+          </option>
+        ))}
+      </select>
+      <select
+        className={fieldClass}
+        style={{ width: "auto" }}
+        aria-label="Focus a group"
+        value={focusGroupId ?? ""}
+        onChange={(event) => {
+          const value = event.target.value;
+          if (!value) setFocusGroup(null);
+          else focusOnGroup(value);
+        }}
+      >
+        <option value="">Entire map</option>
+        {groups.filter((group) => group.status !== "suggested" && group.status !== "dismissed").map((group) => (
+          <option key={group.id} value={group.id}>
+            {group.name}
+          </option>
+        ))}
+      </select>
+      <div className="flex rounded-lg border border-line p-0.5">
+        {(
+          [
+            ["graph", Network, "Graph"],
+            ["list", List, "List"],
+            ["grid", LayoutGrid, "Grid"],
+          ] as const
+        ).map(([id, Icon, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={view === id}
+            title={label}
+            className={`rounded-md px-2 py-1.5 ${view === id ? "bg-lime text-ink" : "text-mute hover:text-paper"}`}
+            onClick={() => setView(id)}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only">{label}</span>
+          </button>
+        ))}
+      </div>
+      {grouping ? (
+        <form className="flex flex-wrap items-center gap-1.5" onSubmit={onCreateGroup}>
+          <input className={fieldClass} style={{ width: 140 }} value={groupName} aria-label="Group name" onChange={(event) => setGroupName(event.target.value)} />
+          <div className="flex gap-1" aria-label="Group color">
+            {GROUP_COLORS.map((color) => (
+              <button
+                key={color}
+                type="button"
+                aria-label={`Use color ${color}`}
+                className={`h-6 w-6 rounded-full border ${groupColor === color ? "border-lime" : "border-transparent"}`}
+                style={{ background: color }}
+                onClick={() => setGroupColor(color)}
+              />
+            ))}
+          </div>
+          <button className={primaryClass} type="submit">
+            Create
+          </button>
+          <button className={buttonClass} type="button" onClick={() => setGrouping(false)}>
+            Cancel
+          </button>
+        </form>
+      ) : (
+        <button className={buttonClass} type="button" disabled={selection.nodeIds.length === 0} onClick={() => setGrouping(true)}>
+          <Shapes className="h-4 w-4" />
+          Group
+        </button>
+      )}
+      <button
+        className={`${buttonClass} ${selectMode ? "border-lime text-lime" : ""}`}
+        type="button"
+        aria-pressed={selectMode}
+        onClick={() => setSelectMode(!selectMode)}
+      >
+        <MousePointer2 className="h-4 w-4" />
+        Select
+      </button>
+      <button className={buttonClass} type="button" disabled={pages.length === 0} onClick={() => void arrange()}>
+        <Rows3 className="h-4 w-4" />
+        Arrange
+      </button>
+      <span className="hidden text-xs text-mute xl:inline">
+        {pages.length} {pages.length === 1 ? "page" : "pages"} · {edges.length} {edges.length === 1 ? "link" : "links"} · {groups.length}{" "}
+        {groups.length === 1 ? "group" : "groups"}
+      </span>
+      <div className="relative">
+        <button className={primaryClass} type="button" onClick={() => setAdding((open) => !open)}>
+          <Plus className="h-4 w-4" />
+          Add page
+        </button>
+        {adding && (
+          <form className="absolute right-0 top-full z-30 mt-2 w-80 rounded-xl border border-line bg-panel p-3 shadow-card" onSubmit={onAddPage}>
+            <label className="mb-1 block text-xs text-mute" htmlFor="page-url">
+              URL
+            </label>
+            <input id="page-url" className={fieldClass} value={url} placeholder="https://" onChange={(event) => setUrl(event.target.value)} required />
+            <label className="mb-1 mt-2 block text-xs text-mute" htmlFor="page-title">
+              Title
+            </label>
+            <input id="page-title" className={fieldClass} value={title} placeholder="Optional" onChange={(event) => setTitle(event.target.value)} />
+            <button className={`${primaryClass} mt-3 w-full`} type="submit">
+              Add to map
+            </button>
+          </form>
+        )}
+      </div>
+      <button className={buttonClass} type="button" onClick={() => onExport("json")}>
+        <Download className="h-4 w-4" />
+        JSON
+      </button>
+      <button className={buttonClass} type="button" onClick={() => onExport("md")}>
+        <Download className="h-4 w-4" />
+        Markdown
+      </button>
+      <button className={`${buttonClass} min-[1081px]:hidden`} onClick={onOpenInspector} type="button">
+        Details
+      </button>
+    </header>
+  );
+}
