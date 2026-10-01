@@ -6,6 +6,7 @@ import { CATEGORIES, GROUP_COLORS, RELATIONS, lightGroupColor } from "@/lib/cate
 import { AiNoteDraft } from "@/components/ai/AiNoteDraft";
 import { RelevanceNotice } from "@/components/RelevanceNotice";
 import { GroupBackground } from "@/components/GroupBackground";
+import { CredibilityNotice, QuotesPanel, TextSource } from "@/components/SourceInfo";
 import { KindDetails } from "@/components/KindDetails";
 import { NodeAiActions } from "@/components/ai/NodeAiActions";
 import { api } from "@/lib/api";
@@ -122,6 +123,9 @@ export function Inspector({ open }: { open: boolean }) {
         <div className="mt-4 space-y-3">
           <RelevanceNotice page={page} />
           <KindDetails page={page} />
+          <TextSource page={page} />
+          <CredibilityNotice page={page} />
+          <QuotesPanel page={page} />
           <label className="block text-xs text-mute" htmlFor="node-title">Title</label>
           <input
             id="node-title"

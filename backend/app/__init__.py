@@ -1,1 +1,1 @@
-"""Poyon visual research core API."""
+"""Weave visual research core API."""

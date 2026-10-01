@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-HEADERS = {"User-Agent": "PoyonResearch/2.1 (https://github.com/DhairyaJ-ani; local research tool, wallpaper lookup) httpx"}
+HEADERS = {"User-Agent": "WeaveResearch/2.1 (https://github.com/DhairyaJ-ani; local research tool, wallpaper lookup) httpx"}
 MIN_W, MIN_RATIO = 1280, 1.4
 
 

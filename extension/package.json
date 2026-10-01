@@ -1,5 +1,5 @@
 {
-  "name": "poyon-extension",
+  "name": "weave-extension",
   "private": true,
   "scripts": {
     "build": "vite build",

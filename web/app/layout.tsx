@@ -14,7 +14,7 @@ const sans = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Poyon — Visual research",
+  title: "Weave — Visual research",
   description: "Collect browser research into a visual workspace you can connect, annotate, and reopen.",
 };
 

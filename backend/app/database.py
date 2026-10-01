@@ -69,11 +69,13 @@ def _ensure_ai_columns() -> None:
             "content_hash": "VARCHAR(64)",
             "analysis": "TEXT",
             "relevance": "TEXT",
+            "quotes": "TEXT",
             "kind": "VARCHAR(16) DEFAULT 'webpage'",
             "meta": "TEXT",
             "ai_status": "VARCHAR(16) DEFAULT 'none'",
             "ai_error": "TEXT",
         },
+        "reports": {"sources": "TEXT"},
         "edges": {
             "origin": "VARCHAR(16) DEFAULT 'user'",
             "status": "VARCHAR(16) DEFAULT 'active'",

@@ -56,6 +56,8 @@ export const api = {
   keepNode: (id: string) => request<PageNode>(`/nodes/${id}/keep`, { method: "POST" }),
   moveNode: (id: string, workspace_id: string) =>
     request<PageNode>(`/nodes/${id}/move`, { method: "POST", body: JSON.stringify({ workspace_id }) }),
+  addQuote: (id: string, text: string) => request<PageNode>(`/nodes/${id}/quotes`, { method: "POST", body: JSON.stringify({ text }) }),
+  deleteQuote: (id: string, quoteId: string) => request<PageNode>(`/nodes/${id}/quotes/${quoteId}`, { method: "DELETE" }),
   refreshNode: (id: string) => request<PageNode>(`/nodes/${id}/refresh`, { method: "POST" }),
   duplicateNode: (id: string) => request<PageNode>(`/nodes/${id}/duplicate`, { method: "POST" }),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: "DELETE" }),
@@ -123,7 +125,7 @@ export const api = {
   acceptNote: (id: string) => request<{ notes: string }>(`/ai/notes/${id}/accept`, { method: "POST" }),
   discardNote: (id: string) => request<void>(`/ai/notes/${id}`, { method: "DELETE" }),
   insights: (id: string) => request<InsightView>(`/ai/workspaces/${id}/insights`),
-  latestReport: (id: string) => request<{ markdown: string }>(`/ai/workspaces/${id}/report/latest`),
+  latestReport: (id: string) => request<{ markdown: string; sources?: ReportSource[] }>(`/ai/workspaces/${id}/report/latest`),
 };
 
 export type Citation = { n?: number; node_id?: string; title?: string; url?: string; snippet?: string };
@@ -146,6 +148,8 @@ export type AgentResult = {
   citations: Citation[];
   suggestions: (Suggestions & { topics?: unknown[] }) | null;
   report: string | null;
+  report_data?: ReportData | null;
+  report_sources?: ReportSource[];
   analyses: { node_id: string; title: string; main_topic: string }[];
   tools: string[];
   changed: boolean;
@@ -158,7 +162,7 @@ export type InsightView = {
 
 export type AiNote = { id: string; node_id: string | null; group_id: string | null; content: string; origin: "ai" };
 
-export async function downloadExport(id: string, format: "json" | "md", name: string) {
+export async function downloadExport(id: string, format: "json" | "md" | "obsidian" | "bibtex" | "apa", name: string) {
   const response = await fetch(`/api/workspaces/${id}/export/${format}`);
   if (!response.ok) throw new Error("Export failed");
   const blob = await response.blob();
@@ -166,7 +170,16 @@ export async function downloadExport(id: string, format: "json" | "md", name: st
   const link = document.createElement("a");
   link.href = url;
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "workspace";
-  link.download = `${slug}.${format === "md" ? "md" : "json"}`;
+  link.download = `${slug}${format === "obsidian" ? "-obsidian.zip" : format === "bibtex" ? ".bib" : format === "apa" ? "-apa.txt" : format === "md" ? ".md" : ".json"}`;
   link.click();
   URL.revokeObjectURL(url);
 }
+
+export type ReportSource = { n: number; node_id: string; title: string; url: string };
+export type ReportData = {
+  metric: string | null;
+  entities: string[];
+  series: { entity: string; value: number; unit: string; period?: string; quote: string; source: { title: string; url: string; node_id: string | null }; origin: "workspace" | "web" }[];
+  missing: string[];
+  note: string;
+};

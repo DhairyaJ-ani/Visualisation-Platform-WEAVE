@@ -63,7 +63,7 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
 
   useEffect(() => {
     if (!workspace) return;
-    document.title = `${workspace.name} — Poyon`;
+    document.title = `${workspace.name} — Weave`;
   }, [workspace]);
 
   return (

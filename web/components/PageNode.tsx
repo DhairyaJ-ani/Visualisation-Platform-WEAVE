@@ -37,6 +37,7 @@ export function PageNode({ data, selected }: NodeProps<PageNodeType>) {
           {data.partial && <span className="page-card-partial" title="Some details could not be fetched">partial</span>}
         </div>
         <h3>{data.title}</h3>
+        {data.cred && <p className="page-card-cred" title="Heuristic guess from the domain and page text, not a verdict">{data.cred}</p>}
         <p className="page-card-domain">{data.stat ? `${data.stat} · ` : ""}{data.domain}</p>
         {snippet && <p className="page-card-note">{snippet}</p>}
         {data.tags.length > 0 && (

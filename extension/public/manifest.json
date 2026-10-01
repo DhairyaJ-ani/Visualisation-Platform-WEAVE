@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Poyon Research",
+  "name": "Weave Research",
   "version": "2.1.0",
   "description": "Collect open browser tabs into a visual research workspace.",
   "action": {
     "default_popup": "index.html",
-    "default_title": "Poyon Research",
+    "default_title": "Weave Research",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

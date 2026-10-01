@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { KIND_LABEL, api, applyBadge, identify, isWebUrl, loadSettings, pageKey, saveSettings, type CapturedPage, type Workspace } from "./api";
-import { capturePage, hasPagePermission, isLikelyResearch, requestPagePermission } from "./collect";
+import { capturePage, currentVideoTime, hasPagePermission, isLikelyResearch, requestPagePermission } from "./collect";
 
 type OpenTab = { id: number; windowId: number; title: string; url: string; favicon: string; active: boolean; tab: chrome.tabs.Tab };
 
@@ -49,7 +49,7 @@ export function App() {
   useEffect(() => {
     void (async () => {
       if (typeof chrome === "undefined" || !chrome.tabs) {
-        setError("Open this popup from the Poyon extension.");
+        setError("Open this popup from the Weave extension.");
         return;
       }
       const settings = await loadSettings();
@@ -81,7 +81,7 @@ export function App() {
         const chosen = (await loadSettings()).workspaceId;
         if (chosen) existing = (await api.workspace(settings.apiUrl, chosen)).nodes.map((node) => node.url);
       } catch {
-        setError("Cannot reach the Poyon API. Start the backend on port 8000.");
+        setError("Cannot reach the Weave API. Start the backend on port 8000.");
       }
       const keys = new Set(existing.map(pageKey));
       const fresh = open.filter((tab) => isLikelyResearch(tab.url) && !keys.has(pageKey(tab.url)));
@@ -146,6 +146,20 @@ export function App() {
     }
   }
 
+  async function saveMoment() {
+    if (!current || !workspaceId) return;
+    const t = await currentVideoTime(current.id);
+    if (t == null) return setError("Could not read the video time. Allow page access first (Save readable page text).");
+    const page = await capturePage(current.tab, { text: false, selection: false, source: "extension" });
+    page.moment_seconds = t;
+    try {
+      await api.addPages(apiUrl, workspaceId, [page]);
+      setStatus(`Saved moment at ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the moment");
+    }
+  }
+
   async function onCreate(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
@@ -174,7 +188,7 @@ export function App() {
       <header className="top">
         <div className="mark">
           <span className="logo">P</span>
-          Poyon
+          Weave
         </div>
         <span className={tracking ? "pill on" : "pill off"} role="status">
           <i />
@@ -229,8 +243,14 @@ export function App() {
           <button className="primary" type="button" disabled={!current || busy || !workspaceId} onClick={() => current && void collect([current], { withNote: true, selection: true })}>
             Add current tab
           </button>
+          {current && identify(current.url).kind === "youtube" && (
+            <button type="button" disabled={busy || !workspaceId} onClick={() => void saveMoment()}>Save this moment</button>
+          )}
+          <button type="button" disabled={!current || busy || !workspaceId} title="Saves the text you highlighted on the page as a quote that reopens at that passage" onClick={() => current && void collect([current], { selection: true })}>
+            Save selection as quote
+          </button>
         </div>
-        <small className="hint">Text you have highlighted on the page is saved as a quote.</small>
+        <small className="hint">A highlighted passage becomes a quote; clicking it later reopens the page at that passage.</small>
       </section>
 
       <section className="card">

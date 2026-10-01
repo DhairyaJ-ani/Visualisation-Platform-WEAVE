@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { fieldClass, primaryClass } from "@/lib/ui";
 import type { Workspace } from "@/lib/types";
 import { useWorkspace } from "@/store/workspace";
+import { HealthMeter } from "./HealthMeter";
 import { Wordmark } from "./Wordmark";
 
 function formatWhen(iso: string) {
@@ -65,6 +66,7 @@ export function Sidebar({ open }: { open: boolean }) {
       </div>
       {workspace && (
         <div className="mt-4 space-y-3 px-4">
+          <HealthMeter />
           <label className="block text-[11px] uppercase tracking-[0.16em] text-mute" htmlFor="workspace-name">
             Name
           </label>

@@ -29,7 +29,7 @@ export function requestPagePermission(): Promise<boolean> {
   return new Promise((resolve) => chrome.permissions.request({ origins: PAGE_ORIGINS }, (ok) => resolve(Boolean(ok))));
 }
 
-type Extracted = { heading: string; description: string; text: string; selected: string };
+type Extracted = { heading: string; description: string; text: string; selected: string; published: string; extLinks: number; hasRefs: boolean };
 
 /**
  * Runs inside the page. Self-contained on purpose: it is serialised by chrome.scripting.
@@ -41,15 +41,45 @@ function extractInPage(): Extracted {
   const heading = (document.querySelector("h1")?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 200);
   const description = (meta('meta[name="description"]') || meta('meta[property="og:description"]')).slice(0, 500);
   const selected = (window.getSelection()?.toString() || "").trim().slice(0, 2000);
-  if (document.querySelector('input[type="password"]')) return { heading, description, text: "", selected };
+  const published = (
+    meta('meta[property="article:published_time"]') || meta('meta[name="citation_publication_date"]') || meta('meta[name="date"]') ||
+    meta('meta[itemprop="datePublished"]') || document.querySelector("time[datetime]")?.getAttribute("datetime") || ""
+  ).slice(0, 25);
+  const hosts = new Set<string>();
+  document.querySelectorAll("article a[href], main a[href]").forEach((a) => {
+    try {
+      const u = new URL((a as HTMLAnchorElement).href);
+      if (u.hostname !== location.hostname && /^https?:$/.test(u.protocol)) hosts.add(u.hostname);
+    } catch { /* ignore malformed links */ }
+  });
+  const hasRefs = Boolean(document.querySelector(".references, #references, ol.references, [id*='bibliograph' i]")) ||
+    Array.from(document.querySelectorAll("h2,h3")).some((h) => /^(references|bibliography|sources|citations|works cited|notes and references)$/i.test((h.textContent || "").trim()));
+  const extLinks = hosts.size;
+  if (document.querySelector('input[type="password"]')) return { heading, description, text: "", selected, published, extLinks, hasRefs };
   const root = document.querySelector("article") || document.querySelector("main") || document.querySelector('[role="main"]') || document.body;
-  if (!root) return { heading, description, text: "", selected };
+  if (!root) return { heading, description, text: "", selected, published, extLinks, hasRefs };
   const clone = root.cloneNode(true) as HTMLElement;
   clone
     .querySelectorAll("script,style,noscript,nav,header,footer,aside,form,input,textarea,select,button,iframe,svg,canvas,[aria-hidden='true'],[hidden]")
     .forEach((node) => node.remove());
   const text = (clone.textContent || "").replace(/\s+/g, " ").trim().slice(0, 20000);
-  return { heading, description, text, selected };
+  return { heading, description, text, selected, published, extLinks, hasRefs };
+}
+
+/** Current playback position of the page's video, in seconds (runs in the page, reads nothing else). */
+function videoTime(): number | null {
+  const v = document.querySelector("video");
+  return v && Number.isFinite(v.currentTime) ? Math.floor(v.currentTime) : null;
+}
+
+export async function currentVideoTime(tabId: number): Promise<number | null> {
+  if (!(await hasPagePermission())) return null;
+  try {
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: videoTime });
+    return (r?.result as number | null) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export function basicPage(tab: chrome.tabs.Tab, source: CapturedPage["source"]): CapturedPage {
@@ -77,6 +107,9 @@ export async function capturePage(tab: chrome.tabs.Tab, options: CaptureOptions)
     if (data.heading) page.heading = data.heading;
     if (data.description) page.description = data.description;
     if (options.text && data.text) page.content_text = data.text;
+    if (data.published) page.published = data.published;
+    page.ext_links = data.extLinks;
+    if (data.hasRefs) page.has_references = true;
     if (options.selection && data.selected) page.selected_text = data.selected;
   } catch {
     /* restricted page (Web Store, PDF viewer, discarded tab): keep metadata only */

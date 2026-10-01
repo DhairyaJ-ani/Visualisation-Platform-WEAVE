@@ -17,7 +17,7 @@ export function KindDetails({ page }: { page: PageNode }) {
   const [busy, setBusy] = useState(false);
   const meta = (page.meta ?? {}) as Record<string, unknown>;
   const kind = kindMeta(page.kind);
-  if (!page.kind || page.kind === "webpage" || page.kind === "pdf") return null;
+  if (!page.kind || page.kind === "webpage") return null;
 
   return (
     <section className="rounded-xl border border-line bg-subtle p-3 text-sm" aria-label={`${kind.noun} details`}>
@@ -62,10 +62,16 @@ export function KindDetails({ page }: { page: PageNode }) {
           {str(meta.readme) && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-2 text-xs">{str(meta.readme).slice(0, 1500)}</pre>}
         </div>
       )}
+      {page.kind === "pdf" && (
+        <div className="space-y-1">
+          {typeof meta.pages === "number" && <p><strong>Pages:</strong> {meta.pages}</p>}
+          {list(meta.authors).length > 0 && <p><strong>Author:</strong> {list(meta.authors).join(", ")}</p>}
+          {str(meta.text_note) && <p className="text-mute">{str(meta.text_note)}</p>}
+        </div>
+      )}
       {page.kind === "youtube" && (
         <div className="space-y-1">
           {str(meta.channel) && <p><strong>Channel:</strong> {str(meta.channel)}</p>}
-          <p className="text-mute">Transcript not fetched yet (not supported in this version).</p>
         </div>
       )}
     </section>

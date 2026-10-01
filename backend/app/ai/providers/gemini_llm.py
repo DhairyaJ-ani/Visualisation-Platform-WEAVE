@@ -8,6 +8,16 @@ from app.settings import Settings
 BASE = "https://generativelanguage.googleapis.com/v1beta"
 
 
+def _auth_headers(api_key: str) -> dict[str, str]:
+    """Gemini keys, including the newer 'AQ.' style ones, authenticate with x-goog-api-key.
+
+    Verified against the live API: the same key returns 401 when sent as a Bearer token.
+    """
+    if not api_key:
+        raise RuntimeError("missing LLM_API_KEY")
+    return {"x-goog-api-key": api_key, "content-type": "application/json"}
+
+
 class GeminiLLM:
     """Google Gemini via the public REST API (generateContent)."""
 
@@ -15,12 +25,11 @@ class GeminiLLM:
         self.settings = settings
 
     def _headers(self) -> dict[str, str]:
-        if not self.settings.llm_api_key:
-            raise RuntimeError("missing LLM_API_KEY")
-        return {"x-goog-api-key": self.settings.llm_api_key, "content-type": "application/json"}
+        return _auth_headers(self.settings.llm_api_key)
 
     def _body(self, system: str, messages: list[Msg], max_tokens: int, json_mode: bool) -> dict:
-        config: dict = {"maxOutputTokens": max_tokens}
+        # Gemini counts hidden "thinking" tokens against the limit, so leave headroom or answers come back empty.
+        config: dict = {"maxOutputTokens": max_tokens + 2048}
         if json_mode:
             config["responseMimeType"] = "application/json"
         return {
@@ -69,7 +78,7 @@ class GeminiEmbeddingClient:
         async with httpx.AsyncClient(timeout=self.settings.embed_timeout_s) as client:
             response = await client.post(
                 f"{BASE}/models/{model}:batchEmbedContents",
-                headers={"x-goog-api-key": key, "content-type": "application/json"},
+                headers=_auth_headers(key),
                 json={"requests": [{"model": f"models/{model}", "content": {"parts": [{"text": t}]}} for t in texts]},
             )
             response.raise_for_status()

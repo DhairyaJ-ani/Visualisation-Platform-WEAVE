@@ -2,7 +2,7 @@ import { categoryMeta } from "@/lib/categories";
 import { kindMeta } from "@/lib/kinds";
 import type { GraphEdge, PageNode, ResearchGroup } from "@/lib/types";
 
-type Bar = { label: string; value: number; color?: string };
+type Bar = { label: string; value: number; color?: string; display?: string };
 
 function count<T>(items: T[], key: (item: T) => string) {
   const m = new Map<string, number>();
@@ -26,7 +26,7 @@ export function BarChart({ title, bars, unit = "", max }: { title: string; bars:
             <g key={b.label} transform={`translate(0 ${i * H})`}>
               <text x="0" y="15" fontSize="11" fill="#20261f">{b.label.length > 22 ? `${b.label.slice(0, 21)}…` : b.label}</text>
               <rect x="150" y="3" width={Math.max(3, (b.value / top) * 220)} height="15" rx="3" fill={b.color ?? "#526b12"} />
-              <text x={150 + Math.max(3, (b.value / top) * 220) + 6} y="15" fontSize="11" fill="#20261f">{Number.isInteger(b.value) ? b.value : b.value.toFixed(2)}{unit}</text>
+              <text x={150 + Math.max(3, (b.value / top) * 220) + 6} y="15" fontSize="11" fill="#20261f">{b.display ?? (Number.isInteger(b.value) ? b.value : b.value.toFixed(2))}{b.display ? "" : unit}</text>
             </g>
           ))}
         </svg>
@@ -70,6 +70,32 @@ export function ReportCharts({ pages, edges, groups }: { pages: PageNode[]; edge
       <BarChart title="Most connected sources" bars={links} />
       <BarChart title="Group sizes" bars={sizes} />
       <BarChart title="Relevance to the workspace topic" bars={rel} max={1} />
+    </div>
+  );
+}
+
+const money = (v: number, unit: string) => {
+  const a = Math.abs(v);
+  const n = a >= 1e9 ? `${(a / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${(a / 1e3).toFixed(1)}K` : a.toFixed(0);
+  return `${v < 0 ? "-" : ""}${unit}${n}`;
+};
+
+/** Bar chart of a researched comparison. Every bar names its source and whether it came from the workspace or the web. */
+export function ComparisonChart({ data }: { data: import("@/lib/api").ReportData }) {
+  if (!data.series.length) return null;
+  const bars = data.series.map((s) => ({ label: `${s.entity}${s.origin === "web" ? " (web)" : ""}`, value: Math.abs(s.value), display: money(s.value, s.unit), color: s.value < 0 ? "#a65322" : "#526b12" }));
+  return (
+    <div>
+      <BarChart title={`${data.metric ?? "Comparison"}: ${data.entities.join(" vs ")}`} bars={bars} />
+      <ul style={{ fontSize: 12, color: "#626b60", margin: "6px 0 0", paddingLeft: 16 }}>
+        {data.series.map((s) => (
+          <li key={s.entity}>
+            <strong>{s.entity}</strong>: “{s.quote}” — <a href={s.source.url} style={{ color: "#526b12" }}>{s.source.title}</a> ({s.origin === "web" ? "found on the web" : "from your workspace"})
+          </li>
+        ))}
+      </ul>
+      {data.missing.length > 0 && <p style={{ fontSize: 12, color: "#a65322" }}>No figure found for: {data.missing.join(", ")}.</p>}
+      <p style={{ fontSize: 11, color: "#626b60" }}>{data.note}</p>
     </div>
   );
 }

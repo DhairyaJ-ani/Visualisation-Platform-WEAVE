@@ -10,7 +10,7 @@ export function Wordmark({ compact = false }: { compact?: boolean }) {
         <circle cx="22" cy="22" r="3" fill="#d6ff4a" />
         <path d="M13 16h6M12.2 14.6 19.2 11.2M12.2 17.4 19.2 20.8" stroke="#f4f5ef" strokeWidth="1.3" />
       </svg>
-      <span className={`font-serif tracking-tight ${compact ? "text-lg" : "text-xl"}`}>Poyon</span>
+      <span className={`font-serif tracking-tight ${compact ? "text-lg" : "text-xl"}`}>Weave</span>
     </span>
   );
 }

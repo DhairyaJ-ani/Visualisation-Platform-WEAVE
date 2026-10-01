@@ -128,7 +128,7 @@ export function Toolbar({
     }
   }
 
-  async function onExport(format: "json" | "md") {
+  async function onExport(format: "json" | "md" | "obsidian" | "bibtex" | "apa") {
     if (!workspace) return;
     try {
       await downloadExport(workspace.id, format, workspace.name);
@@ -342,6 +342,19 @@ export function Toolbar({
         <Download className="h-4 w-4" />
         Markdown
       </button>
+      <details className="relative">
+        <summary className={`${buttonClass} cursor-pointer list-none`}>
+          <Download className="h-4 w-4" />
+          Export
+        </summary>
+        <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-line bg-panel p-1 shadow-card">
+          {([["obsidian", "Obsidian vault (.zip)"], ["bibtex", "BibTeX citations"], ["apa", "APA citations"]] as const).map(([f, label]) => (
+            <button key={f} type="button" className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-subtle" onClick={(e) => { void onExport(f); (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </details>
       {aiEnabled && (
         <button className={buttonClass} type="button" onClick={() => openAssistant()}>
           <Sparkles className="h-4 w-4 text-focus" />

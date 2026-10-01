@@ -2,6 +2,7 @@
 and returns one structured result. Agents run in sequence so later ones can see earlier changes.
 """
 
+import json
 import re
 
 from sqlalchemy.orm import Session
@@ -94,6 +95,7 @@ async def run(db: Session, workspace_id: str, request: str, *, conversation_id: 
         "citations": [],
         "suggestions": None,
         "report": None,
+        "report_data": None,
         "analyses": [],
         "conversation_id": conversation_id,
     }
@@ -115,8 +117,13 @@ async def run(db: Session, workspace_id: str, request: str, *, conversation_id: 
                 out["citations"] = result["citations"]
                 out["conversation_id"] = result["conversation_id"]
             elif agent == "report":
-                result = await report_agent.run(ctx)
+                result = await report_agent.run(ctx, request)
                 out["report"] = result["report"]
+                out["report_data"] = result["data"]
+                from app.models import Report
+
+                row = db.query(Report).filter(Report.workspace_id == workspace_id).order_by(Report.created_at.desc()).first()
+                out["report_sources"] = json.loads(row.sources) if row and row.sources else []
             else:
                 continue
             record["summary"] = result["summary"]

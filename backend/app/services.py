@@ -139,12 +139,21 @@ def node_out(node: Node) -> dict:
         "kind": node.kind or "webpage",
         "meta": _meta(node),
         "relevance": _json(node.relevance),
+        "quotes": _quotes(node),
         "analysis": _analysis(node),
         "x": node.x,
         "y": node.y,
         "created_at": iso(node.created_at),
         "updated_at": iso(node.updated_at),
     }
+
+
+def _quotes(node: Node) -> list:
+    try:
+        data = json.loads(node.quotes) if node.quotes else []
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else []
 
 
 def _json(raw):

@@ -508,3 +508,5 @@ select {
   .dna-seq-title { font-size: 20px; padding: 3px 10px; }
   .dna-seq-tag { font-size: 10px; }
 }
+
+.page-card-cred { margin: 0; font-size: 10.5px; color: rgb(var(--focus)); letter-spacing: 0.02em; }

@@ -64,7 +64,8 @@ def test_collect_dedupes_by_url_and_keeps_user_edits(tmp_path, monkeypatch):
     detail = client.get(f"/workspaces/{ws}").json()
     assert len(detail["nodes"]) == 3
     node = next(n for n in detail["nodes"] if n["id"] == rag)
-    assert node["notes"].startswith("mine") and "a quote" in node["notes"]
+    assert node["notes"] == "mine" and node["quotes"][0]["text"] == "a quote"
+    assert node["quotes"][0]["link"].endswith("#:~:text=a%20quote")
     assert node["tags"] == ["rag"] and node["x"] == 500
     types = [e["type"] for e in detail["events"]]
     assert "page_added" in types and "page_updated" in types

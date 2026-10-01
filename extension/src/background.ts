@@ -12,8 +12,8 @@ async function syncBadge() {
 chrome.runtime.onInstalled.addListener(() => {
   void syncBadge();
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "add-page", title: "Add page to Poyon research", contexts: ["page"] });
-    chrome.contextMenus.create({ id: "add-selection", title: "Add page with selected text to Poyon", contexts: ["selection"] });
+    chrome.contextMenus.create({ id: "add-page", title: "Add page to Weave research", contexts: ["page"] });
+    chrome.contextMenus.create({ id: "add-selection", title: "Add page with selected text to Weave", contexts: ["selection"] });
   });
 });
 chrome.runtime.onStartup.addListener(() => void syncBadge());

@@ -82,7 +82,7 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error("That file is not a Poyon workspace export");
+      if (!response.ok) throw new Error("That file is not a Weave workspace export");
       const workspace = (await response.json()) as Workspace;
       router.push(`/w/${workspace.id}`);
     } catch (err) {

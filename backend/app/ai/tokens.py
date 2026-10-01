@@ -1,6 +1,6 @@
 import logging
 
-logger = logging.getLogger("poyon.ai")
+logger = logging.getLogger("weave.ai")
 
 
 def estimate_tokens(text: str) -> int:

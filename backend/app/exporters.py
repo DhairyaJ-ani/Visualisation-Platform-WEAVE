@@ -73,7 +73,7 @@ def markdown_export(
         lines.append("- No recorded activity yet.")
     lines.append("")
     lines.append(
-        f"_Exported {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} from Poyon._"
+        f"_Exported {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} from Weave._"
     )
     lines.append("")
     return "\n".join(lines)

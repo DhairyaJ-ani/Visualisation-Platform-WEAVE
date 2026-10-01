@@ -1,4 +1,4 @@
-# Poyon
+# Weave
 
 A browser extension and visual research workspace. Open tabs become nodes on a map you can arrange, connect, group, annotate, search and export. The map is stored locally in SQLite and **does not depend on an AI service**. An optional agentic AI layer sits on top of the graph and only ever *suggests* changes.
 
@@ -105,6 +105,15 @@ New pages are scored against a **workspace topic profile** (workspace name, desc
 ## Themed group backdrop
 
 Select a group, turn on **Themed background**, type a subject and press Find. The backend searches Openverse and Wikimedia Commons for a wide, large, openly licensed image (the subject is also resolved through Wikipedia search and the group's page titles), downloads it once into `backend/data/wallpapers/`, and shows it behind that group only, under frosted-glass layers, with attribution. Nothing is bundled. Limit: openly licensed sources may have little art for a given game or franchise, so results can be loosely related photos.
+
+## Sources, quotes, exports and reports
+
+* **Smart nodes:** YouTube (channel, thumbnail, timestamped transcript when captions exist, "Transcript not available" otherwise), PDF (page count, title/author, per-page text, "No extractable text" for scans; page links open `#page=N`), GitHub (stars, language, license, topics, README), arXiv (authors, abstract, categories). Fetched from public sources only.
+* **Source signals (heuristics):** domain type, publish date (from page metadata), and whether the page seems to cite sources. Shown as guesses, never as a verdict.
+* **Anchored highlights:** "Save selection as quote" in the extension stores the passage with a text-fragment link (`#:~:text=`) that reopens the page at that passage (Chrome, Edge, Safari, recent Firefox). "Save this moment" on YouTube stores the playback time as a link.
+* **Research health:** sources, isolated, unanswered questions and coverage, computed from the graph.
+* **Export:** toolbar *Export* gives an Obsidian vault (.zip with `[[links]]`, highlights and a BibTeX file), BibTeX and APA. JSON import keeps types, metadata and quotes.
+* **Reports:** footnotes link to the source node in the graph; download as .md, .html or PDF. Ask the report to compare things ("compare WinRAR and OpenAI by profit"): figures are pulled from your sources first, then Wikipedia, and drawn as a bar chart with the quoted sentence and source for every bar.
 
 ## API additions
 

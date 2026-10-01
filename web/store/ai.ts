@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { AI_DOWN, api, type AgentResult, type Citation, type InsightView, type Suggestions } from "@/lib/api";
+import { AI_DOWN, api, type AgentResult, type Citation, type InsightView, type ReportData, type ReportSource, type Suggestions } from "@/lib/api";
 import { useWorkspace } from "./workspace";
 
 export type AiTab = "chat" | "suggestions" | "insights" | "report";
@@ -29,6 +29,8 @@ type AiState = {
   suggestions: Suggestions;
   insights: InsightView | null;
   report: string;
+  reportSources: ReportSource[];
+  reportData: ReportData | null;
   notice: string | null;
   openPanel: (tab?: AiTab) => void;
   closePanel: () => void;
@@ -39,7 +41,7 @@ type AiState = {
   decide: (id: string, accept: boolean) => Promise<void>;
   decideAll: (accept: boolean) => Promise<void>;
   loadInsights: () => Promise<void>;
-  generateReport: () => Promise<void>;
+  generateReport: (request?: string) => Promise<void>;
   findRelated: (nodeId: string) => Promise<string>;
   setNotice: (notice: string | null) => void;
 };
@@ -78,6 +80,8 @@ export const useAi = create<AiState>((set, get) => {
     suggestions: empty,
     insights: null,
     report: "",
+    reportSources: [],
+    reportData: null,
     notice: null,
     openPanel: (tab) => set((state) => ({ open: true, tab: tab ?? state.tab })),
     closePanel: () => set({ open: false }),
@@ -85,7 +89,7 @@ export const useAi = create<AiState>((set, get) => {
     setNotice: (notice) => set({ notice }),
     init: async (workspaceId) => {
       if (get().workspaceId !== workspaceId) {
-        set({ workspaceId, messages: [], conversationId: null, suggestions: empty, insights: null, report: "", notice: null });
+        set({ workspaceId, messages: [], conversationId: null, suggestions: empty, insights: null, report: "", reportSources: [], reportData: null, notice: null });
       }
       try {
         const health = await api.aiHealth();
@@ -95,7 +99,7 @@ export const useAi = create<AiState>((set, get) => {
             api.suggestions(workspaceId),
             api.latestReport(workspaceId).catch(() => null),
           ]);
-          set((state) => ({ suggestions, report: state.report || latest?.markdown || "" }));
+          set((state) => ({ suggestions, report: state.report || latest?.markdown || "", reportSources: state.reportSources.length ? state.reportSources : latest?.sources ?? [] }));
         }
       } catch {
         set({ enabled: false });
@@ -172,11 +176,11 @@ export const useAi = create<AiState>((set, get) => {
       const insights = await guard("insights", () => api.insights(ws));
       if (insights) set({ insights });
     },
-    generateReport: async () => {
+    generateReport: async (request) => {
       const ws = get().workspaceId;
       if (!ws) return;
-      const result = await guard("report", () => api.agent(ws, "Generate a full research report", get().conversationId));
-      if (result?.report) set({ report: result.report, conversationId: result.conversation_id ?? get().conversationId });
+      const result = await guard("report", () => api.agent(ws, request?.trim() ? `Generate a full research report. ${request.trim()}` : "Generate a full research report", get().conversationId));
+      if (result?.report) set({ report: result.report, reportSources: result.report_sources ?? [], reportData: result.report_data ?? null, conversationId: result.conversation_id ?? get().conversationId });
     },
     findRelated: async (nodeId) => {
       const result = await guard("related", () => api.findRelated(nodeId));

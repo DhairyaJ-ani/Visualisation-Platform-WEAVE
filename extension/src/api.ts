@@ -29,6 +29,10 @@ export type CapturedPage = {
   content_text?: string;
   selected_text?: string;
   notes?: string;
+  published?: string;
+  ext_links?: number;
+  has_references?: boolean;
+  moment_seconds?: number;
   captured_at: string;
   source: "extension" | "auto" | "context-menu";
 };

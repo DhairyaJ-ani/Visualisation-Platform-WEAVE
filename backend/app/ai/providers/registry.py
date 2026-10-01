@@ -49,7 +49,7 @@ def get_vector_store():
     return _store
 
 
-DEFAULT_MODELS = {"gemini": "gemini-2.5-flash", "openai": "gpt-4o-mini", "anthropic": "claude-sonnet-5-5", "ollama": "llama3.1"}
+DEFAULT_MODELS = {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini", "anthropic": "claude-sonnet-5-5", "ollama": "llama3.1"}
 
 
 def resolve_provider(settings: Settings) -> str:
@@ -60,7 +60,8 @@ def resolve_provider(settings: Settings) -> str:
     if provider != "auto":
         return provider
     if settings.llm_api_key:
-        if settings.llm_api_key.startswith("AIza"):
+        # AIza = standard Gemini API key; AQ. = Google OAuth access token (also Gemini)
+        if settings.llm_api_key.startswith("AIza") or settings.llm_api_key.startswith("AQ."):
             return "gemini"
         return "anthropic" if settings.llm_api_key.startswith("sk-ant") else "openai"
     return "offline"

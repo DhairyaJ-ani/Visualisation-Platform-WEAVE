@@ -1,6 +1,7 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { categoryMeta, relationColor, relationLabel } from "./categories";
 import { kindStat } from "./kinds";
+import { credLine } from "@/components/SourceInfo";
 import { pageMatches } from "./search";
 import type { GraphEdge, PageNode, ResearchGroup } from "./types";
 
@@ -16,6 +17,7 @@ export type PageFlowData = {
   color: string;
   kind: string;
   stat: string;
+  cred: string;
   thumbnail: string;
   partial: boolean;
   offTopic: boolean;
@@ -104,6 +106,7 @@ export function buildFlowNodes(
         color: categoryMeta(page.category).color,
         kind: page.kind ?? "webpage",
         stat: kindStat(page),
+        cred: credLine(page),
         thumbnail: typeof page.meta?.thumbnail === "string" ? page.meta.thumbnail : "",
         partial: page.meta?.status === "partial",
         offTopic: page.relevance?.status === "off_topic",

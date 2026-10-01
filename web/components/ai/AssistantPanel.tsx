@@ -8,7 +8,7 @@ import { useAi, type AiTab } from "@/store/ai";
 import { useWorkspace } from "@/store/workspace";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "./Markdown";
-import { ReportCharts } from "./ReportCharts";
+import { ComparisonChart, ReportCharts } from "./ReportCharts";
 
 const TABS: { id: AiTab; label: string; icon: typeof Sparkles }[] = [
   { id: "chat", label: "Assistant", icon: MessageSquare },
@@ -314,68 +314,73 @@ function InsightsTab() {
 }
 
 function ReportTab() {
-  const { report, busy, generateReport } = useAi();
+  const { report, reportSources, reportData, busy, generateReport } = useAi();
   const nodes = useWorkspace((state) => state.nodes);
   const workspace = useWorkspace((state) => state.workspace);
   const edges = useWorkspace((state) => state.edges);
   const groups = useWorkspace((state) => state.groups);
+  const focusOnNode = useWorkspace((state) => state.focusOnNode);
   const [copied, setCopied] = useState(false);
+  const [ask, setAsk] = useState("");
 
-  function downloadHtml() {
-    const body = renderToStaticMarkup(
-      <>
+  const graphUrl = (nodeId: string) => `${window.location.origin}/w/${workspace?.id}?focus=${nodeId}`;
+  const citeIn = (n: number) => {
+    const src = reportSources.find((s) => s.n === n);
+    return src ? { href: graphUrl(src.node_id), onClick: () => focusOnNode(src.node_id) } : null;
+  };
+  const citeOut = (n: number) => {
+    const src = reportSources.find((s) => s.n === n);
+    return src ? { href: graphUrl(src.node_id) } : null;
+  };
+  const slug = (workspace?.name ?? "research").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+  const staticHtml = () =>
+    renderToStaticMarkup(
+      <div style={{ fontFamily: "system-ui, sans-serif", color: "#20261f", background: "#fff", padding: 24, maxWidth: 780 }}>
         <h1>{workspace?.name}</h1>
+        {reportData && <ComparisonChart data={reportData} />}
         <ReportCharts pages={nodes} edges={edges} groups={groups} />
-        <Markdown text={report} />
-      </>,
+        <Markdown text={report} cite={citeOut} />
+        <p style={{ fontSize: 11, color: "#626b60" }}>Footnote numbers link back to the source node in the Weave graph.</p>
+      </div>,
     );
-    const html = `<!doctype html><meta charset="utf-8"><title>${workspace?.name ?? "Research report"}</title><body style="font-family:system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#20261f;background:#f4f5ef">${body}</body>`;
-    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+  const save = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${(workspace?.name ?? "research").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-report.html`;
+    link.download = name;
     link.click();
     URL.revokeObjectURL(url);
-  }
-
-  function download() {
-    const url = URL.createObjectURL(new Blob([report], { type: "text/markdown" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${(workspace?.name ?? "research").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-report.md`;
-    link.click();
-    URL.revokeObjectURL(url);
+  };
+  async function downloadPdf() {
+    const holder = document.createElement("div");
+    holder.innerHTML = staticHtml();
+    const html2pdf = (await import("html2pdf.js")).default;
+    await html2pdf().set({ margin: 10, filename: `${slug}-report.pdf`, image: { type: "jpeg", quality: 0.95 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4" } }).from(holder).save();
   }
 
   return (
     <div className="space-y-3 px-4 py-4">
+      <label className="block text-xs text-mute" htmlFor="report-focus">Optional: ask the report to compare something (for example “compare WinRAR and OpenAI by profit”)</label>
+      <input id="report-focus" className={fieldClass} value={ask} placeholder="Compare… (optional)" onChange={(e) => setAsk(e.target.value)} />
       <div className="flex flex-wrap gap-2">
-        <button className={primaryClass} type="button" disabled={Boolean(busy) || nodes.length === 0} onClick={() => void generateReport()}>
+        <button className={primaryClass} type="button" disabled={Boolean(busy) || nodes.length === 0} onClick={() => void generateReport(ask)}>
           <FileText className="h-4 w-4" />
           {busy === "report" ? "Writing report…" : report ? "Regenerate report" : "Generate report"}
         </button>
         {report && (
           <>
-            <button
-              className={buttonClass}
-              type="button"
-              onClick={() => {
-                void navigator.clipboard.writeText(report).then(() => setCopied(true));
-                setTimeout(() => setCopied(false), 1500);
-              }}
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
-            <button className={buttonClass} type="button" onClick={download}>
-              <Download className="h-4 w-4" /> .md
-            </button>
-            <button className={buttonClass} type="button" onClick={downloadHtml}>
-              <Download className="h-4 w-4" /> .html with charts
-            </button>
+            <button className={buttonClass} type="button" onClick={() => { void navigator.clipboard.writeText(report).then(() => setCopied(true)); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy"}</button>
+            <button className={buttonClass} type="button" onClick={() => save(new Blob([report], { type: "text/markdown" }), `${slug}-report.md`)}><Download className="h-4 w-4" /> .md</button>
+            <button className={buttonClass} type="button" onClick={() => save(new Blob([`<!doctype html><meta charset="utf-8"><title>${workspace?.name}</title><body style="background:#f4f5ef">${staticHtml()}</body>`], { type: "text/html" }), `${slug}-report.html`)}><Download className="h-4 w-4" /> .html</button>
+            <button className={buttonClass} type="button" onClick={() => void downloadPdf()}><Download className="h-4 w-4" /> PDF</button>
           </>
         )}
       </div>
-      {!report && <p className="text-sm text-mute">Builds a report from your sources, graph, notes, tags and topics, with references.</p>}
+      {!report && <p className="text-sm text-mute">Builds a report from your sources, graph, notes, tags and topics. Footnotes link back to the source node in the graph.</p>}
+      {reportData && reportData.series.length > 0 && (
+        <div className="rounded-xl border border-line bg-white p-4"><ComparisonChart data={reportData} /></div>
+      )}
       {(report || nodes.length > 0) && (
         <div className="rounded-xl border border-line bg-white p-4">
           <ReportCharts pages={nodes} edges={edges} groups={groups} />
@@ -383,7 +388,7 @@ function ReportTab() {
       )}
       {report && (
         <div className="rounded-xl border border-line bg-white p-4">
-          <Markdown text={report} />
+          <Markdown text={report} cite={citeIn} />
         </div>
       )}
     </div>

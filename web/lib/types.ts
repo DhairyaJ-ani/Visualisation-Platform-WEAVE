@@ -26,6 +26,7 @@ export type PageNode = {
   ai_status?: string;
   has_content?: boolean;
   kind?: string;
+  quotes?: { id: string; kind: "quote" | "moment"; text: string; link: string; t?: number }[];
   relevance?: { status: string; score?: number; reason?: string; shared_terms?: string[]; shared_entities?: string[]; method?: string } | null;
   meta?: Record<string, unknown> | null;
   analysis?: PageAnalysis | null;

@@ -51,7 +51,7 @@ try:  # AI_ENABLED is read from the process environment, so load backend/.env in
 except ImportError:
     pass
 
-app = FastAPI(title="Poyon Research", version="2.0.0")
+app = FastAPI(title="Weave Research", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -118,6 +118,10 @@ class NodeIn(BaseModel):
     tab_id: int | None = None
     captured_at: str | None = None
     source: str = "manual"
+    published: str = ""
+    ext_links: int | None = None
+    has_references: bool | None = None
+    moment_seconds: float | None = None
 
 
 class BulkIn(BaseModel):
@@ -351,12 +355,11 @@ def _upsert_node(db: Session, workspace: Workspace, data: NodeIn, fallback: tupl
         node = Node(id=new_id(), workspace_id=workspace.id, title="", url="")
         data = data.model_copy(update={"preview": data.preview or description or content[:200]})
         _apply_node_fields(node, data, data.x if data.x is not None else fallback[0], data.y if data.y is not None else fallback[1])
-        if data.selected_text.strip():
-            node.notes = (node.notes + ("\n\n" if node.notes else "") + "> " + data.selected_text.strip()[:2000])[:8000]
         node.kind = source.kind
         _set_content(node, content)
         db.add(node)
         db.flush()
+        _anchor(node, data, content)
         log_event(db, workspace, "page_added", _event_payload(node, data))
         return node, True
     # Merge. The user's own title, notes, tags, category, group and position always win.
@@ -366,14 +369,32 @@ def _upsert_node(db: Session, workspace: Workspace, data: NodeIn, fallback: tupl
         existing.favicon = data.favicon[:1000]
     if (data.preview or description or content[:200]) and not existing.preview:
         existing.preview = (data.preview or description or content[:200])[:500]
-    quote = data.selected_text.strip()[:2000]
-    if quote and quote not in existing.notes:
-        existing.notes = (existing.notes + ("\n\n" if existing.notes else "") + "> " + quote)[:8000]
     if content and content != (existing.content_text or "").strip():
         _set_content(existing, content)
+    _anchor(existing, data, content)
     existing.updated_at = utcnow()
     log_event(db, workspace, "page_updated", _event_payload(existing, data))
     return existing, False
+
+
+def _anchor(node: Node, data: "NodeIn", content: str) -> None:
+    """Anchored quote / saved video moment, plus credibility heuristics from what the extension saw."""
+    from app.smart import credibility, quotes
+
+    if data.selected_text.strip():
+        quotes.add_quote(node, data.selected_text)
+    if data.moment_seconds is not None:
+        quotes.add_moment(node, data.moment_seconds)
+    meta = json.loads(node.meta) if node.meta else {}
+    text = content or node.content_text or ""
+    old = meta.get("credibility") or {}
+    fresh = credibility.assess(node.url, text, data.published or old.get("published") or meta.get("published"), data.ext_links, data.has_references)
+    if old.get("published") and not fresh["published"]:
+        fresh["published"] = old["published"]
+    if old.get("cites_sources") is not None and fresh["cites_sources"] is None:
+        fresh["cites_sources"], fresh["signals"] = old["cites_sources"], old.get("signals", [])
+    meta["credibility"] = fresh
+    node.meta = json.dumps(meta)
 
 
 def _set_content(node: Node, content: str) -> None:
@@ -409,7 +430,7 @@ def add_node(workspace_id: str, body: NodeIn, response: Response, background: Ba
         response.status_code = 200
     if ai_enabled() and node.ai_status == "pending":
         background.add_task(emit_node_updated, node.id)
-    if created or node.kind in {"arxiv", "github", "youtube"} and not node.meta:
+    if created or node.kind in {"arxiv", "github", "youtube", "pdf"} and "status" not in (json.loads(node.meta) if node.meta else {}):
         background.add_task(_enrich_then_organize, [node.id] if node.kind != "webpage" else [], workspace_id)
     return _out(node, created)
 
@@ -433,7 +454,7 @@ def add_nodes(workspace_id: str, body: BulkIn, background: BackgroundTasks, db: 
         if ai_enabled() and node.ai_status == "pending":
             background.add_task(emit_node_updated, node.id)
     if any(created for _n, created in results):
-        background.add_task(_enrich_then_organize, [n.id for n, _c in results if n.kind in {"arxiv", "github", "youtube"} and not n.meta], workspace_id)
+        background.add_task(_enrich_then_organize, [n.id for n, _c in results if n.kind in {"arxiv", "github", "youtube", "pdf"} and "status" not in (json.loads(n.meta) if n.meta else {})], workspace_id)
     return [_out(node, created) for node, created in results]
 
 
@@ -539,6 +560,35 @@ async def find_group_background(group_id: str, body: WallpaperIn, db: Session = 
     group.updated_at = utcnow()
     db.commit()
     return group_out(group)
+
+
+class QuoteIn(BaseModel):
+    text: str
+
+
+@app.post("/nodes/{node_id}/quotes", status_code=201)
+def add_node_quote(node_id: str, body: QuoteIn, db: Session = Depends(get_db)):
+    from app.smart.quotes import add_quote
+
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    if add_quote(node, body.text) is None:
+        raise HTTPException(400, "Quote is empty or already saved")
+    db.commit()
+    return node_out(node)
+
+
+@app.delete("/nodes/{node_id}/quotes/{quote_id}")
+def delete_node_quote(node_id: str, quote_id: str, db: Session = Depends(get_db)):
+    from app.smart.quotes import remove
+
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    remove(node, quote_id)
+    db.commit()
+    return node_out(node)
 
 
 @app.post("/nodes/{node_id}/keep")
@@ -980,6 +1030,9 @@ def import_workspace(body: dict, db: Session = Depends(get_db)):
             notes=str(raw.get("notes") or "")[:8000],
             x=float(raw.get("x") or 80),
             y=float(raw.get("y") or 80),
+            kind=detect(url).kind,
+            meta=json.dumps(raw["meta"]) if isinstance(raw.get("meta"), dict) else None,
+            quotes=json.dumps(raw["quotes"]) if isinstance(raw.get("quotes"), list) else None,
         )
         node_ids[str(raw.get("id"))] = node.id
         db.add(node)
@@ -1018,9 +1071,22 @@ def import_workspace(body: dict, db: Session = Depends(get_db)):
 
 @app.get("/workspaces/{workspace_id}/export/{fmt}")
 def export_workspace(workspace_id: str, fmt: str, db: Session = Depends(get_db)):
-    if fmt not in {"json", "md"}:
-        raise HTTPException(400, "Export format must be json or md")
+    if fmt not in {"json", "md", "obsidian", "bibtex", "apa"}:
+        raise HTTPException(400, "Export format must be json, md, obsidian, bibtex or apa")
     workspace = get_workspace(db, workspace_id)
+    if fmt in {"obsidian", "bibtex", "apa"}:
+        from app.smart import citations
+        from app.models import Report
+
+        nodes_ = list(workspace.nodes)
+        slug = slugify(workspace.name)
+        if fmt == "obsidian":
+            rep = db.query(Report).filter(Report.workspace_id == workspace_id).order_by(Report.created_at.desc()).first()
+            data = citations.obsidian_vault(workspace, nodes_, list(workspace.edges), list(workspace.groups), rep.markdown if rep else None)
+            return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{slug}-obsidian.zip"'})
+        text = citations.bibtex(nodes_) if fmt == "bibtex" else citations.apa(nodes_)
+        ext = "bib" if fmt == "bibtex" else "txt"
+        return Response(text, media_type="text/plain; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{slug}-{fmt}.{ext}"'})
     session = ensure_session(db, workspace)
     events = (
         db.query(SessionEvent)

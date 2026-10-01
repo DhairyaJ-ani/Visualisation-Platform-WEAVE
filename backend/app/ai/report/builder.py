@@ -161,6 +161,9 @@ async def build_report(db: Session, workspace_id: str):
         return match.group(0) if value in cited else ""
 
     markdown = re.sub(r"\[(\d+)\]", _keep, markdown)
-    db.add(Report(workspace_id=workspace_id, markdown=markdown, graph_hash=digest))
+    import json as _json
+
+    sources = [{"n": n, "node_id": nid, "title": titles.get(nid, nid), "url": urls.get(nid, "")} for nid, n in numbered.items()]
+    db.add(Report(workspace_id=workspace_id, markdown=markdown, sources=_json.dumps(sources), graph_hash=digest))
     db.commit()
     yield markdown

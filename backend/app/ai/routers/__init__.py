@@ -347,7 +347,7 @@ def latest_report(workspace_id: str, db: Session = Depends(get_db)):
     row = db.query(Report).filter(Report.workspace_id == workspace_id).order_by(Report.created_at.desc()).first()
     if row is None:
         raise HTTPException(404, "report not found")
-    return {"id": row.id, "markdown": row.markdown, "graph_hash": row.graph_hash}
+    return {"id": row.id, "markdown": row.markdown, "graph_hash": row.graph_hash, "sources": load_json(row.sources, [])}
 
 
 @router.get("/ai/agents")
@@ -450,3 +450,13 @@ def discard_note(note_id: str, db: Session = Depends(get_db)):
     if row is not None:
         db.delete(row)
         db.commit()
+
+
+@router.post("/ai/workspaces/{workspace_id}/report/data")
+async def report_data(workspace_id: str, body: AgentIn, db: Session = Depends(get_db)):
+    """Figures for a comparison chart (e.g. profit of two companies), each with its source and quote."""
+    require_ai()
+    get_workspace(db, workspace_id)
+    from app.ai.report.metrics import gather
+
+    return await gather(db, workspace_id, body.message)
