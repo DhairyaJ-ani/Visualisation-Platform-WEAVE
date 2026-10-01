@@ -1,60 +1,88 @@
+import json
+
 from sqlalchemy.orm import Session
 
 from app.ai.guard import complete_json
-from app.ai.organize.clustering import cluster_vectors
-from app.ai.organize.similarity import top_neighbor_pairs
-from app.ai.providers.registry import effective_threshold, get_llm, get_vector_store
-from app.ai.schemas import ClusterLabel, SuggestionReasons
+from app.ai.organize.relevance import candidate_pairs, page_text, score_relevance, topic_clusters
+from app.ai.providers.registry import get_llm, get_vector_store, resolve_provider
+from app.ai.schemas import ClusterLabel, RelevanceCheck, SuggestionReasons
 from app.ai.tokens import clamp_words, log_tokens
 from app.ai.jsonutil import dump_json, load_json
-from app.models import Edge, Group, Node, Topic
+from app.models import Edge, Group, Node, Topic, Workspace
 from app.settings import get_settings
 
 
+async def assess_relevance(db: Session, workspace: Workspace, nodes: list[Node], edges: list[Edge]) -> dict[str, dict]:
+    """Score every page against the workspace topic and store the verdict. User decisions are never overridden."""
+    scored = score_relevance(nodes, workspace.name, workspace.description or "", workspace.notes or "", edges)
+    hosted = resolve_provider(get_settings()) in {"openai", "anthropic", "ollama", "gemini"}
+    verdicts: dict[str, dict] = {}
+    for node in nodes:
+        previous = load_json(node.relevance, {})
+        if previous.get("decided") == "user":
+            verdicts[node.id] = previous
+            continue
+        result = scored[node.id]
+        verdict = result.as_dict()
+        if hosted and result.borderline and result.status != "unknown":
+            try:
+                title, body = page_text(node)
+                check = await complete_json(
+                    get_llm(),
+                    'Decide if a page belongs in a research workspace. Return JSON {"relevant": true|false, "reason": "<one sentence>"}.',
+                    [{"role": "user", "content": f"Workspace: {workspace.name}\nTopic words: {', '.join(result.shared_terms[:8]) or 'none'}\nPage: {title}\n{body[:600]}"}],
+                    RelevanceCheck,
+                )
+                verdict["status"] = "relevant" if check.relevant else "off_topic"
+                verdict["reason"] = check.reason[:240]
+                verdict["method"] = "llm"
+            except Exception:
+                pass
+        verdict["decided"] = "auto"
+        node.relevance = json.dumps(verdict)
+        verdicts[node.id] = verdict
+    db.commit()
+    return verdicts
+
+
+def is_on_topic(verdict: dict | None) -> bool:
+    return (verdict or {}).get("status") in {None, "relevant", "unknown", "kept"}
+
+
 async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
-    settings = get_settings()
-    vectors = await get_vector_store().get_node_vectors(workspace_id)
-    nodes = {row.id: row for row in db.query(Node).filter(Node.workspace_id == workspace_id).all()}
+    workspace = db.get(Workspace, workspace_id)
+    all_nodes = db.query(Node).filter(Node.workspace_id == workspace_id).all()
     edges = db.query(Edge).filter(Edge.workspace_id == workspace_id).all()
+    verdicts = await assess_relevance(db, workspace, all_nodes, edges)
+    nodes = {row.id: row for row in all_nodes if is_on_topic(verdicts.get(row.id))}
     existing = {tuple(sorted((edge.source_id, edge.target_id))): edge for edge in edges}
-    pairs = [
-        pair
-        for pair in top_neighbor_pairs(vectors, k=3, threshold=effective_threshold(settings))
-        if pair[0] in nodes and pair[1] in nodes
-    ]
-    fresh = [pair for pair in pairs if tuple(sorted((pair[0], pair[1]))) not in existing]
-    reasons = await _reasons(fresh, nodes) if fresh else {}
+
+    vectors = None
+    if get_settings().embed_provider != "hash":
+        vectors = await get_vector_store().get_node_vectors(workspace_id)
+    pairs = candidate_pairs(list(nodes.values()), vectors)
     created = 0
-    for left, right, score in fresh:
-        key = tuple(sorted((left, right)))
+    keep_keys = set()
+    for pair in pairs:
+        key = tuple(sorted((pair.a, pair.b)))
+        keep_keys.add(key)
         if key in existing:
             continue
-        reason, relation = reasons.get(key, ("These pages share a concept.", "related"))
-        reason = clamp_words(reason, 25)
         db.add(
             Edge(
-                workspace_id=workspace_id,
-                source_id=key[0],
-                target_id=key[1],
-                relation=relation,
-                label=reason[:160],
-                origin="ai",
-                status="suggested",
-                reason=reason,
-                score=score,
+                workspace_id=workspace_id, source_id=key[0], target_id=key[1], relation="related", label=pair.label[:160],
+                origin="ai", status="suggested", reason=pair.reason, score=pair.score,
             )
         )
         created += 1
-
-    candidate_keys = {tuple(sorted((left, right))) for left, right, _score in pairs}
     for edge in edges:
         key = tuple(sorted((edge.source_id, edge.target_id)))
-        if edge.origin == "ai" and edge.status == "suggested" and key not in candidate_keys:
+        if edge.origin == "ai" and edge.status == "suggested" and key not in keep_keys:
             db.delete(edge)
 
     groups = db.query(Group).filter(Group.workspace_id == workspace_id).all()
     linked: dict[str, list[str]] = {}
-    for node in nodes.values():
+    for node in all_nodes:
         if node.group_id:
             linked.setdefault(node.group_id, []).append(node.id)
     blocked = set()
@@ -69,39 +97,19 @@ async def analyze_workspace(db: Session, workspace_id: str) -> dict[str, int]:
             db.delete(group)
     db.query(Topic).filter(Topic.workspace_id == workspace_id).delete(synchronize_session=False)
 
-    clusters = cluster_vectors(vectors, distance_threshold=max(0.05, 1 - effective_threshold(settings)))
-    topic_count = 0
-    group_count = 0
-    for members in clusters:
-        member_set = frozenset(members)
-        label = await _label(members, nodes)
-        db.add(
-            Topic(
-                workspace_id=workspace_id,
-                label=label.label,
-                description=label.description,
-                node_ids=dump_json(members),
-            )
-        )
+    topic_count = group_count = 0
+    for label, members in topic_clusters(list(nodes.values()), pairs):
+        db.add(Topic(workspace_id=workspace_id, label=label, description=f"Pages about {label.lower()}.", node_ids=dump_json(members)))
         topic_count += 1
-        if member_set in blocked:
+        if frozenset(members) in blocked:
             continue
-        xs = [nodes[item].x for item in members if item in nodes]
-        ys = [nodes[item].y for item in members if item in nodes]
-        left = (min(xs) if xs else 40) - 28
-        top = (min(ys) if ys else 40) - 58
+        xs = [nodes[i].x for i in members]
+        ys = [nodes[i].y for i in members]
+        left, top = min(xs) - 28, min(ys) - 58
         db.add(
             Group(
-                workspace_id=workspace_id,
-                name=label.label[:160] or "Topic",
-                color="#e8f0fe",
-                x=left,
-                y=top,
-                width=max(320, (max(xs) if xs else left) + 240 - left),
-                height=max(220, (max(ys) if ys else top) + 180 - top),
-                origin="ai",
-                status="suggested",
-                member_ids=dump_json(members),
+                workspace_id=workspace_id, name=label[:160], color="#e8f0fe", x=left, y=top, width=max(320, max(xs) + 240 - left),
+                height=max(220, max(ys) + 180 - top), origin="ai", status="suggested", member_ids=dump_json(members),
             )
         )
         group_count += 1

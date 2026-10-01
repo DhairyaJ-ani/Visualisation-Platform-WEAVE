@@ -33,6 +33,7 @@ export function PageNode({ data, selected }: NodeProps<PageNodeType>) {
           {data.kind !== "webpage" && (
             <span className="page-card-kind"><span aria-hidden="true">{kind.icon}</span> {kind.noun}</span>
           )}
+          {data.offTopic && <span className="page-card-partial" title="Not linked or grouped automatically">possibly off-topic</span>}
           {data.partial && <span className="page-card-partial" title="Some details could not be fetched">partial</span>}
         </div>
         <h3>{data.title}</h3>

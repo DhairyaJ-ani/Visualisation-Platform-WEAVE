@@ -164,6 +164,7 @@ class GroupIn(BaseModel):
 
 
 class GroupPatch(BaseModel):
+    bg_enabled: bool | None = None
     name: str | None = None
     color: str | None = None
     notes: str | None = None
@@ -480,6 +481,90 @@ def patch_node(node_id: str, body: NodePatch, background: BackgroundTasks, db: S
     return node_out(node)
 
 
+class MoveIn(BaseModel):
+    workspace_id: str
+
+
+class WallpaperIn(BaseModel):
+    topic: str = ""
+
+
+@app.get("/wallpapers/{name}")
+def wallpaper_file(name: str):
+    from fastapi.responses import FileResponse
+
+    from app.smart.wallpaper import WALLPAPER_DIR
+
+    path = (WALLPAPER_DIR / name).resolve()
+    if WALLPAPER_DIR.resolve() not in path.parents or not path.is_file():
+        raise HTTPException(404, "Not found")
+    return FileResponse(path, headers={"Cache-Control": "public, max-age=604800"})
+
+
+@app.post("/groups/{group_id}/background")
+async def find_group_background(group_id: str, body: WallpaperIn, db: Session = Depends(get_db)):
+    """Search openly licensed images for the group's subject and store the best wide match as its backdrop."""
+    from collections import Counter
+
+    import re as _re
+
+    from app.ai.organize import config as _C
+    from app.smart.wallpaper import NoWallpaper, find_wallpaper
+
+    group = db.get(Group, group_id)
+    if group is None:
+        raise HTTPException(404, "Group not found")
+    members = db.query(Node).filter(Node.group_id == group.id).all()
+    counts = Counter(
+        w for n in members for w in set(_re.findall(r"[a-z]{4,}", n.title.lower()))
+        if w not in _C.STOPWORDS and w not in _C.BOILERPLATE and w not in _C.GENERIC_TERMS
+    )
+    hints = [t for t, c in counts.most_common(3) if c >= max(1, len(members) // 2)]
+    topic = body.topic.strip() or group.name
+    try:
+        found = await find_wallpaper(topic, hints)
+    except NoWallpaper as exc:
+        raise HTTPException(404, str(exc))
+    group.bg_topic, group.bg_image, group.bg_enabled = topic[:200], f"/api/wallpapers/{found['file']}", True
+    group.bg_credit = json.dumps({k: found.get(k) for k in ("title", "creator", "license", "page", "source", "query")})
+    group.updated_at = utcnow()
+    db.commit()
+    return group_out(group)
+
+
+@app.post("/nodes/{node_id}/keep")
+def keep_node(node_id: str, db: Session = Depends(get_db)):
+    """'Keep anyway': the user decides this page belongs here; auto-organisation will not question it again."""
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    current = json.loads(node.relevance) if node.relevance else {}
+    node.relevance = json.dumps({**current, "status": "kept", "decided": "user", "reason": "Kept by you."})
+    db.commit()
+    return node_out(node)
+
+
+@app.post("/nodes/{node_id}/move")
+def move_node(node_id: str, body: MoveIn, db: Session = Depends(get_db)):
+    """Move a page to another workspace. Its connections and group here are dropped; notes and tags travel with it."""
+    node = db.get(Node, node_id)
+    if node is None:
+        raise HTTPException(404, "Page not found")
+    target = get_workspace(db, body.workspace_id)
+    if target.id == node.workspace_id:
+        raise HTTPException(400, "Choose a different workspace")
+    if any(detect(n.url).key == detect(node.url).key for n in db.query(Node).filter(Node.workspace_id == target.id).all()):
+        raise HTTPException(409, "That workspace already has this page")
+    db.query(Edge).filter((Edge.source_id == node.id) | (Edge.target_id == node.id)).delete(synchronize_session=False)
+    count = db.query(Node).filter(Node.workspace_id == target.id).count()
+    node.x, node.y = next_position(count)
+    node.workspace_id, node.group_id = target.id, None
+    node.relevance = None
+    touch(target)
+    db.commit()
+    return node_out(node)
+
+
 @app.post("/nodes/{node_id}/refresh")
 async def refresh_node(node_id: str, db: Session = Depends(get_db)):
     """Re-fetch type-specific metadata (arXiv, GitHub, YouTube). Never fails the node."""
@@ -649,6 +734,10 @@ def patch_group(group_id: str, body: GroupPatch, db: Session = Depends(get_db)):
         group.name = name[:160]
     if body.color is not None:
         group.color = body.color[:16]
+    if body.bg_enabled is not None:
+        if body.bg_enabled and not group.bg_image:
+            raise HTTPException(400, "Find a background image for this group first")
+        group.bg_enabled = body.bg_enabled
     if body.notes is not None:
         group.notes = body.notes[:8000]
     if body.x is not None:

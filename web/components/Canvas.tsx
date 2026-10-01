@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -23,8 +23,11 @@ import { buildFlowEdges, buildFlowNodes, readLayout } from "@/lib/flow";
 import { useWorkspace } from "@/store/workspace";
 import { GroupNode } from "./GroupNode";
 import { PageNode } from "./PageNode";
+import { ResearchEdge } from "./ResearchEdge";
+import { placeLabels, routeEdges, type Rect } from "@/lib/labels";
 
 const nodeTypes = { page: PageNode, cluster: GroupNode };
+const edgeTypes = { research: ResearchEdge };
 
 function FlowCanvas() {
   const pages = useWorkspace((state) => state.nodes);
@@ -99,7 +102,7 @@ function FlowCanvas() {
       page.url,
       page.domain,
     ]),
-    groups: groups.map((group) => [group.id, group.x, group.y, group.width, group.height, group.name, group.color, group.notes]),
+    groups: groups.map((group) => [group.id, group.x, group.y, group.width, group.height, group.name, group.color, group.notes, group.background?.enabled, group.background?.url]),
     edges: graphEdges.map((edge) => [edge.id, edge.source_id, edge.target_id, edge.relation, edge.label]),
   });
 
@@ -155,10 +158,35 @@ function FlowCanvas() {
     [addConnection],
   );
 
+  // Routing and label placement follow live node positions (drags included); recomputed only when those change.
+  const geometryKey = nodes.map((n) => `${n.id}:${Math.round(n.position.x)},${Math.round(n.position.y)}:${n.measured?.width ?? 0}x${n.measured?.height ?? 0}`).join("|") + edges.map((e) => `${e.id}${e.source}${e.target}${(e.data as { text?: string } | undefined)?.text ?? ""}`).join("|");
+  const displayEdges = useMemo(() => {
+    const abs = new Map<string, { x: number; y: number }>();
+    for (const n of nodes) {
+      const parent = n.parentId ? nodes.find((p) => p.id === n.parentId) : undefined;
+      abs.set(n.id, { x: n.position.x + (parent?.position.x ?? 0), y: n.position.y + (parent?.position.y ?? 0) });
+    }
+    const rects = new Map<string, Rect>();
+    for (const n of nodes) {
+      if (n.type !== "page") continue;
+      const p = abs.get(n.id)!;
+      rects.set(n.id, { x: p.x, y: p.y, w: n.measured?.width ?? 240, h: n.measured?.height ?? 130 });
+    }
+    const inputs = edges.map((e) => ({ id: e.id, source: e.source, target: e.target, text: (e.data as { text?: string } | undefined)?.text ?? "" }));
+    const geoms = routeEdges(inputs, rects);
+    const labels = placeLabels(inputs, geoms, [...rects.values()]);
+    return edges.map((e) => {
+      const g = geoms.get(e.id);
+      return g ? { ...e, sourceHandle: g.sourceHandle, targetHandle: g.targetHandle, data: { ...e.data, geom: g, label: labels.get(e.id) ?? null } } : e;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geometryKey]);
+
   return (
     <ReactFlow
       nodes={nodes}
-      edges={edges}
+      edges={displayEdges}
+      edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
       nodeTypes={nodeTypes}

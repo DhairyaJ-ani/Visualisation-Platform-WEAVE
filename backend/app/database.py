@@ -68,6 +68,7 @@ def _ensure_ai_columns() -> None:
             "content_text": "TEXT",
             "content_hash": "VARCHAR(64)",
             "analysis": "TEXT",
+            "relevance": "TEXT",
             "kind": "VARCHAR(16) DEFAULT 'webpage'",
             "meta": "TEXT",
             "ai_status": "VARCHAR(16) DEFAULT 'none'",
@@ -83,6 +84,10 @@ def _ensure_ai_columns() -> None:
             "origin": "VARCHAR(16) DEFAULT 'user'",
             "status": "VARCHAR(16) DEFAULT 'active'",
             "member_ids": "TEXT DEFAULT '[]'",
+            "bg_enabled": "BOOLEAN DEFAULT 0",
+            "bg_topic": "VARCHAR(200) DEFAULT ''",
+            "bg_image": "TEXT",
+            "bg_credit": "TEXT",
         },
     }
     inspector = inspect(engine)

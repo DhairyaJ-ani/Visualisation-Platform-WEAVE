@@ -98,6 +98,14 @@ Captured text → cleaning → chunking (`ingest/`) → embeddings (`providers/`
 
 Toolbar **Assistant** opens a panel with *Assistant* (chat with sources and the agents used), *Suggestions* (Accept / Reject / Accept all), *Insights* (clusters, hubs and isolated pages computed from your graph, plus clearly-labelled unverified AI suggestions), and *Report* (generate, copy, download). The selected node has **Summarize / Find related / Generate note**; groups, multi-selections and the workspace can also generate notes. Generated notes are editable drafts and only join your notes when you press **Save to my notes**.
 
+## Relevance, linking and grouping
+
+New pages are scored against a **workspace topic profile** (workspace name, description, notes, and the titles/keywords/text of the other pages, central pages weighted higher) using TF-IDF over title + description + captured text, after removing stop-words and platform boilerplate ("watch", "subscribe", "added", site names). A page that shares too little with the topic is marked **Possibly off-topic**: it is not linked or grouped, and its Details panel offers **Keep anyway**, **Move to another workspace** or **Remove**. Links need a minimum similarity *and* shared meaningful terms or named entities, are labelled by the shared topic ("Both about Hsin"), and carry their similarity score and reason in the edge details. Groups are formed by topic only; content type or domain alone never groups pages. With a hosted LLM configured, borderline pages get a one-sentence relevance check. All thresholds and word lists are in `backend/app/ai/organize/config.py`; the scorer is `relevance.py`.
+
+## Themed group backdrop
+
+Select a group, turn on **Themed background**, type a subject and press Find. The backend searches Openverse and Wikimedia Commons for a wide, large, openly licensed image (the subject is also resolved through Wikipedia search and the group's page titles), downloads it once into `backend/data/wallpapers/`, and shows it behind that group only, under frosted-glass layers, with attribution. Nothing is bundled. Limit: openly licensed sources may have little art for a given game or franchise, so results can be loosely related photos.
+
 ## API additions
 
 `POST /workspaces/{id}/nodes` and `/nodes/bulk` now accept `description`, `heading`, `content_text`, `selected_text`, `tab_id`, `captured_at`, `source`, merge by URL and return `existing: true|false` per page. New AI routes: `POST /ai/workspaces/{id}/agent`, `GET /ai/agents`, `POST /ai/nodes/{id}/analyze`, `POST /ai/nodes/{id}/related`, `POST /ai/workspaces/{id}/notes/generate`, `GET /ai/workspaces/{id}/notes`, `PATCH|DELETE /ai/notes/{id}`, `POST /ai/notes/{id}/accept`, `POST /ai/workspaces/{id}/suggestions/accept-all|dismiss-all`. Existing: chat (SSE), suggestions, insights, report, reindex, privacy.
@@ -108,7 +116,7 @@ Data model: `nodes.analysis` (JSON page analysis) was added (existing databases 
 
 ```bash
 cd backend && .venv/bin/python -m pytest tests
-cd web && npx tsc --noEmit
+cd web && npx tsc --noEmit && node --experimental-strip-types --test lib/labels.test.ts
 cd extension && npx tsc --noEmit && npm run build
 ```
 

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { CATEGORIES, GROUP_COLORS, RELATIONS, lightGroupColor } from "@/lib/categories";
 import { AiNoteDraft } from "@/components/ai/AiNoteDraft";
+import { RelevanceNotice } from "@/components/RelevanceNotice";
+import { GroupBackground } from "@/components/GroupBackground";
 import { KindDetails } from "@/components/KindDetails";
 import { NodeAiActions } from "@/components/ai/NodeAiActions";
 import { api } from "@/lib/api";
@@ -118,6 +120,7 @@ export function Inspector({ open }: { open: boolean }) {
       )}
       {page && (
         <div className="mt-4 space-y-3">
+          <RelevanceNotice page={page} />
           <KindDetails page={page} />
           <label className="block text-xs text-mute" htmlFor="node-title">Title</label>
           <input
@@ -186,6 +189,13 @@ export function Inspector({ open }: { open: boolean }) {
       {edge && (
         <div className="mt-4 space-y-3">
           <p className="font-serif text-2xl">Connection</p>
+          {edge.origin === "ai" && (
+            <p className="rounded-lg bg-subtle p-2 text-sm">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-mute">Suggested by AI</span>
+              <span className="block">{edge.reason}</span>
+              {typeof edge.score === "number" && <span className="text-xs text-mute">Similarity score {edge.score.toFixed(2)}</span>}
+            </p>
+          )}
           <label className="block text-xs text-mute" htmlFor="edge-relation">Relationship</label>
           <select
             id="edge-relation"
@@ -270,6 +280,7 @@ export function Inspector({ open }: { open: boolean }) {
             onChange={(event) => setGroupNotes(event.target.value)}
             onBlur={() => groupNotes !== group.notes && void updateGroup(group.id, { notes: groupNotes })}
           />
+          <GroupBackground group={group} />
           {workspace && <AiNoteDraft scope={group.id} label="Generate group note" generate={() => api.generateGroupNote(workspace.id, group.id)} />}
           <button className={primaryClass} type="button" onClick={() => void deleteGroup(group.id)}>
             Remove group

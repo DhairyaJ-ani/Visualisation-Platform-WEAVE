@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import re
 from collections.abc import AsyncIterator, Callable
 
@@ -8,6 +9,8 @@ from pydantic import BaseModel, ValidationError
 from app.ai.errors import AIUnavailable
 from app.ai.providers.base import Msg
 from app.settings import get_settings
+
+log = logging.getLogger(__name__)
 
 
 def extract_json(text: str) -> str:
@@ -31,7 +34,8 @@ async def call_with_resilience(factory: Callable[[], object], *, timeout: float 
     for attempt in range(retries + 1):
         try:
             return await asyncio.wait_for(factory(), timeout=limit)
-        except Exception:
+        except Exception as exc:
+            log.warning("[AI] call_with_resilience attempt %d failed: %s", attempt, exc)
             if attempt >= retries:
                 raise AIUnavailable() from None
             await asyncio.sleep(delay)
@@ -70,7 +74,8 @@ async def stream_with_resilience(llm, system: str, messages: list[Msg], max_toke
             first = await asyncio.wait_for(iterator.__anext__(), timeout=settings.llm_timeout_s)
         except StopAsyncIteration:
             return
-        except Exception:
+        except Exception as exc:
+            log.warning("[AI] stream_with_resilience attempt %d failed: %s", attempt, exc)
             if attempt >= 2:
                 raise AIUnavailable() from None
             await asyncio.sleep(delay)

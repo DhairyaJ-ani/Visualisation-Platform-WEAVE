@@ -188,3 +188,49 @@ def test_same_source_different_urls_is_one_node_and_enrich_never_blocks(tmp_path
         assert client.post(f"/workspaces/{ws}/nodes", json={"title": u, "url": u}).status_code in (200, 201)
     nodes = client.get(f"/workspaces/{ws}").json()["nodes"]
     assert sorted(n["kind"] for n in nodes) == ["arxiv", "github", "youtube"]
+
+
+def test_off_topic_page_is_not_linked_and_can_be_kept_or_moved(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    ws = client.post("/workspaces", json={"name": "Best gacha games"}).json()["id"]
+    other = client.post("/workspaces", json={"name": "Music"}).json()["id"]
+    wuwa = "Wuthering Waves gacha game. Hsin resonator banners pulls pity echoes weapons Wuthering Waves."
+    pages = [
+        {"title": "Wuthering Waves tier list", "url": "https://a.example/1", "content_text": wuwa},
+        {"title": "Wuthering Waves banners", "url": "https://a.example/2", "content_text": wuwa + " banner guide"},
+        {"title": "HSIN GUIDE Wuthering Waves", "url": "https://a.example/3", "content_text": wuwa + " Hsin build"},
+        {"title": "Rick Astley - Never Gonna Give You Up", "url": "https://youtu.be/dQw4w9WgXcQ", "content_text": "Never gonna give you up. Watch subscribe added official video"},
+    ]
+    nodes = client.post(f"/workspaces/{ws}/nodes/bulk", json={"pages": pages}).json()
+    client.post(f"/ai/workspaces/{ws}/analyze")
+    detail = client.get(f"/workspaces/{ws}").json()
+    rick = next(n for n in detail["nodes"] if "Rick" in n["title"])
+    hsin = next(n for n in detail["nodes"] if "HSIN" in n["title"])
+    assert rick["relevance"]["status"] == "off_topic" and hsin["relevance"]["status"] == "relevant"
+    assert not any(rick["id"] in (e["source_id"], e["target_id"]) for e in detail["edges"])
+    assert rick["group_id"] is None
+    assert all(e["label"].startswith("Both about") and e["score"] for e in detail["edges"] if e["origin"] == "ai")
+    kept = client.post(f"/nodes/{rick['id']}/keep").json()
+    assert kept["relevance"]["status"] == "kept"
+    client.post(f"/ai/workspaces/{ws}/analyze")
+    assert next(n for n in client.get(f"/workspaces/{ws}").json()["nodes"] if n["id"] == rick["id"])["relevance"]["status"] == "kept"
+    moved = client.post(f"/nodes/{rick['id']}/move", json={"workspace_id": other}).json()
+    assert moved["workspace_id"] == other
+    assert len(client.get(f"/workspaces/{ws}").json()["nodes"]) == 3
+
+
+def test_group_background_search_and_toggle(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+
+    async def fake_find(topic, hints=None):
+        return {"url": "https://img.example/x.jpg", "file": "x.jpg", "title": "T", "creator": "C", "license": "CC BY 4.0", "page": "https://p", "source": "Openverse", "query": topic}
+
+    monkeypatch.setattr("app.smart.wallpaper.find_wallpaper", fake_find)
+    ws = client.post("/workspaces", json={"name": "W"}).json()["id"]
+    n = client.post(f"/workspaces/{ws}/nodes", json={"title": "a", "url": "https://a.example/1"}).json()
+    g = client.post(f"/workspaces/{ws}/groups", json={"name": "Wuthering Waves", "node_ids": [n["id"]]}).json()
+    assert client.patch(f"/groups/{g['id']}", json={"bg_enabled": True}).status_code == 400  # no image yet
+    found = client.post(f"/groups/{g['id']}/background", json={"topic": "wuwa"}).json()
+    assert found["background"]["enabled"] and found["background"]["url"] == "/api/wallpapers/x.jpg" and found["background"]["credit"]["license"]
+    off = client.patch(f"/groups/{g['id']}", json={"bg_enabled": False}).json()
+    assert off["background"]["enabled"] is False and off["background"]["url"]

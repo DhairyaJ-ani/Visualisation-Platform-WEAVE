@@ -18,6 +18,7 @@ export type PageFlowData = {
   stat: string;
   thumbnail: string;
   partial: boolean;
+  offTopic: boolean;
   dimmed: boolean;
 };
 
@@ -25,6 +26,7 @@ export type GroupFlowData = {
   name: string;
   color: string;
   notes: string;
+  bgUrl: string;
   width: number;
   height: number;
   onResize?: (id: string, x: number, y: number, width: number, height: number) => void;
@@ -67,6 +69,7 @@ export function buildFlowNodes(
       name: group.name,
       color: group.color,
       notes: group.notes,
+      bgUrl: group.background?.enabled && group.background.url ? group.background.url : "",
       width: group.width,
       height: group.height,
       onResize,
@@ -103,6 +106,7 @@ export function buildFlowNodes(
         stat: kindStat(page),
         thumbnail: typeof page.meta?.thumbnail === "string" ? page.meta.thumbnail : "",
         partial: page.meta?.status === "partial",
+        offTopic: page.relevance?.status === "off_topic",
         dimmed: !pageMatches(page, query, category, groupName, kind),
       } satisfies PageFlowData,
     };
@@ -118,13 +122,8 @@ export function buildFlowEdges(edges: GraphEdge[], visibleNodeIds: Set<string>):
       id: edge.id,
       source: edge.source_id,
       target: edge.target_id,
-      type: "smoothstep",
-      interactionWidth: 22,
-      label: edge.status === "suggested" ? edge.reason || "Suggested" : edge.label.trim() || relationLabel(edge.relation),
-      labelStyle: { fill: "#1f2937", fontSize: 11, fontWeight: 600 },
-      labelBgStyle: { fill: "#ffffff", fillOpacity: 0.96, stroke: "#d5dae2" },
-      labelBgPadding: [7, 4] as [number, number],
-      labelBgBorderRadius: 999,
+      type: "research",
+      data: { text: edge.label.trim() || (edge.status === "suggested" ? edge.reason || "Suggested" : relationLabel(edge.relation)) },
       markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: relationColor(edge.relation) },
       style: {
         stroke: edge.status === "suggested" ? "#526b12" : relationColor(edge.relation),

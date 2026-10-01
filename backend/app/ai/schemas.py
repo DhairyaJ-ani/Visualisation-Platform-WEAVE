@@ -96,3 +96,8 @@ class NotePatch(BaseModel):
 class WorkspaceNoteIn(BaseModel):
     group_id: str | None = None
     node_ids: list[str] | None = None
+
+
+class RelevanceCheck(BaseModel):
+    relevant: bool
+    reason: str = ""

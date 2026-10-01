@@ -26,6 +26,7 @@ export type PageNode = {
   ai_status?: string;
   has_content?: boolean;
   kind?: string;
+  relevance?: { status: string; score?: number; reason?: string; shared_terms?: string[]; shared_entities?: string[]; method?: string } | null;
   meta?: Record<string, unknown> | null;
   analysis?: PageAnalysis | null;
   x: number;
@@ -44,6 +45,7 @@ export type GraphEdge = {
   origin?: string;
   status?: string;
   reason?: string | null;
+  score?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -61,6 +63,7 @@ export type ResearchGroup = {
   origin?: string;
   status?: string;
   member_ids?: string[];
+  background?: { enabled: boolean; topic: string; url: string | null; credit: { title?: string; creator?: string; license?: string; page?: string; source?: string } | null };
   created_at: string;
   updated_at: string;
 };

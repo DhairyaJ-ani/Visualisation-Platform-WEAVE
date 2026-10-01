@@ -91,24 +91,7 @@ async def auto_organize(workspace_id: str) -> None:
                     group.status = "active"
                     plans.append((group, members))
                     claimed.update(n.id for n in members)
-            # 2) disjoint pages: bucket by kind of page, then by domain
-            loose = [n for n in nodes if n.group_id is None and n.id not in claimed]
-            buckets: dict[str, list[Node]] = {}
-            for n in loose:
-                label = BUCKET_LABEL.get(_page_type(n))
-                if label:
-                    buckets.setdefault(label, []).append(n)
-            for label, members in buckets.items():
-                if len(members) >= 2:
-                    plans.append((_new_group(db, workspace_id, label, members), members))
-                    claimed.update(n.id for n in members)
-            by_domain: dict[str, list[Node]] = {}
-            for n in loose:
-                if n.id not in claimed and n.domain:
-                    by_domain.setdefault(n.domain, []).append(n)
-            for domain, members in by_domain.items():
-                if len(members) >= 2:
-                    plans.append((_new_group(db, workspace_id, domain, members), members))
+            # Pages judged off-topic stay ungrouped; type or domain alone never forms a group.
             for group, members in plans:
                 for n in members:
                     n.group_id = group.id

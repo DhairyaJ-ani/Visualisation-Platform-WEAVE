@@ -53,6 +53,9 @@ export const api = {
     request<PageNode>(`/workspaces/${id}/nodes`, { method: "POST", body: JSON.stringify(body) }),
   updateNode: (id: string, body: Record<string, unknown>) =>
     request<PageNode>(`/nodes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  keepNode: (id: string) => request<PageNode>(`/nodes/${id}/keep`, { method: "POST" }),
+  moveNode: (id: string, workspace_id: string) =>
+    request<PageNode>(`/nodes/${id}/move`, { method: "POST", body: JSON.stringify({ workspace_id }) }),
   refreshNode: (id: string) => request<PageNode>(`/nodes/${id}/refresh`, { method: "POST" }),
   duplicateNode: (id: string) => request<PageNode>(`/nodes/${id}/duplicate`, { method: "POST" }),
   deleteNode: (id: string) => request<void>(`/nodes/${id}`, { method: "DELETE" }),
@@ -76,6 +79,8 @@ export const api = {
   ) => request<ResearchGroup>(`/workspaces/${id}/groups`, { method: "POST", body: JSON.stringify(body) }),
   updateGroup: (id: string, body: Record<string, unknown>) =>
     request<ResearchGroup>(`/groups/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  findBackground: (id: string, topic: string) =>
+    request<ResearchGroup>(`/groups/${id}/background`, { method: "POST", body: JSON.stringify({ topic }) }),
   deleteGroup: (id: string) => request<void>(`/groups/${id}`, { method: "DELETE" }),
   layout: (id: string, body: LayoutPayload) =>
     request<{ ok: boolean }>(`/workspaces/${id}/layout`, { method: "POST", body: JSON.stringify(body) }),

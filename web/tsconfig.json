@@ -36,6 +36,7 @@
     ".next-test/types/**/*.ts"
   ],
   "exclude": [
+    "lib/*.test.ts",
     "node_modules"
   ]
 }

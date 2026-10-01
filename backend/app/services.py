@@ -138,12 +138,21 @@ def node_out(node: Node) -> dict:
         "has_content": bool(node.content_text),
         "kind": node.kind or "webpage",
         "meta": _meta(node),
+        "relevance": _json(node.relevance),
         "analysis": _analysis(node),
         "x": node.x,
         "y": node.y,
         "created_at": iso(node.created_at),
         "updated_at": iso(node.updated_at),
     }
+
+
+def _json(raw):
+    try:
+        data = json.loads(raw) if raw else None
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _meta(node: Node):
@@ -193,6 +202,12 @@ def group_out(group: Group) -> dict:
         "origin": group.origin or "user",
         "status": group.status or "active",
         "member_ids": json.loads(group.member_ids or "[]") if group.member_ids else [],
+        "background": {
+            "enabled": bool(group.bg_enabled),
+            "topic": group.bg_topic or "",
+            "url": group.bg_image,
+            "credit": _json(group.bg_credit),
+        },
         "created_at": iso(group.created_at),
         "updated_at": iso(group.updated_at),
     }
