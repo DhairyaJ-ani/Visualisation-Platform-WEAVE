@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
@@ -43,18 +44,28 @@ from app.services import (
     workspace_out,
 )
 
-try:  # AI_ENABLED is read from the process environment, so load backend/.env into it
+try:  # Load environment variables from repository root or backend .env
     from dotenv import load_dotenv
     from pathlib import Path as _P
 
-    load_dotenv(_P(__file__).resolve().parent.parent / ".env")
+    _backend_env = _P(__file__).resolve().parent.parent / ".env"
+    _root_env = _backend_env.parent.parent / ".env"
+    if _root_env.exists():
+        load_dotenv(_root_env)
+    if _backend_env.exists():
+        load_dotenv(_backend_env, override=True)
 except ImportError:
     pass
 
 app = FastAPI(title="Weave Research", version="2.0.0")
+
+_cors_env = os.getenv("CORS_ORIGINS", "*").strip()
+_cors_origins = [o.strip() for o in _cors_env.split(",") if o.strip()] if _cors_env != "*" else ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
+    allow_credentials=True if _cors_origins != ["*"] else False,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["Content-Disposition"],

@@ -7,8 +7,15 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+_BACKEND_ENV = Path(__file__).resolve().parent.parent / ".env"
+_ROOT_ENV = _BACKEND_ENV.parent.parent / ".env"
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=str(Path(__file__).resolve().parent.parent / ".env"), extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=[str(_ROOT_ENV), str(_BACKEND_ENV)],
+        extra="ignore",
+    )
 
     ai_enabled: bool = True
     llm_provider: str = "auto"
@@ -26,6 +33,7 @@ class Settings(BaseSettings):
     max_context_tokens: int = 6000
     sim_threshold: float = -1  # -1 = pick per embedding provider
     ai_rate_limit: int = 30
+    cors_origins: str = "*"
 
 
 @lru_cache

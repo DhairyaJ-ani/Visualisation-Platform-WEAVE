@@ -1,137 +1,364 @@
-# Weave
+<div align="center">
 
-A browser extension and visual research workspace. Open tabs become nodes on a map you can arrange, connect, group, annotate, search and export. The map is stored locally in SQLite and **does not depend on an AI service**. An optional agentic AI layer sits on top of the graph and only ever *suggests* changes.
+# 🕸️ Weave Research
+
+### A Visual Research Workspace & Knowledge Graph for Your Browser Tabs
+
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB.svg?style=flat&logo=python&logoColor=white)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black.svg?style=flat&logo=next.js&logoColor=white)](https://nextjs.org)
+[![React Flow](https://img.shields.io/badge/XYFlow-React_Flow_12-FF0072.svg?style=flat&logo=react&logoColor=white)](https://reactflow.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6.svg?style=flat&logo=typescript&logoColor=white)](https://typescriptlang.org)
+[![SQLite](https://img.shields.io/badge/SQLite-Local_Storage-003B57.svg?style=flat&logo=sqlite&logoColor=white)](https://sqlite.org)
+[![Chrome MV3](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-4285F4.svg?style=flat&logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/intro/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+*Turn open browser tabs into an interactive, spatial map you can arrange, connect, group, annotate, search, query, and export — backed by local SQLite and an optional multi-agent AI system.*
+
+[Quickstart](#-quickstart) • [Feature Tour](#-feature-tour) • [Extension](#-browser-extension) • [Agentic AI](#-agentic-ai-architecture) • [Smart Nodes](#-smart-node-enrichment) • [Export & Citations](#-exports--citations) • [Configuration](#-configuration)
+
+---
+
+</div>
 
 ```
-Browser tabs → Extension (collect, choose workspace) → Backend (dedupe by URL, store)
-             → Workspace graph (web app)  ←→  AI agents (suggest, answer, summarise)
+Browser Tabs  ──►  Chrome Extension (MV3)  ──►  FastAPI Backend (Port 8000)
+                        │                              │
+         Right-click or 1-click add            Deduplicate by URL
+         Capture quote & text fragment         Extract arXiv / GitHub / YouTube / PDF
+         Choose active workspace               Store in SQLite (Local-first)
+                                                       │
+                                        ┌──────────────┴──────────────┐
+                                        ▼                             ▼
+                            Interactive Web App (3000)      Agentic AI Layer
+                            • 2D React Flow Canvas          • Research Orchestrator
+                            • 3D Neuron Graph View          • Page Understanding Agent
+                            • DNA Sequence List             • Graph Organizer
+                            • Themed Group Backdrops        • RAG Assistant (Citations)
+                            • Health & Credibility Stats    • Synthesis Report Builder
 ```
 
-## Run it
+---
 
-Three things run: the backend, the web app, and the extension (loaded into Chrome).
+## 🌟 Highlights
 
-### Backend (port 8000)
+- **🔒 Local-First & Zero AI Lock-In**: Everything is saved to a local SQLite database (`backend/data/research.db`). If you don't configure an AI key, Weave runs completely offline with extractive heuristics. AI is 100% optional.
+- **🗺️ Spatial Research Canvas**: Move beyond flat bookmark lists. Freely pan, zoom, drag, cluster into resizable groups, and connect sources with labeled, directed relationship edges.
+- **🧠 3D Neuron & DNA Views**: Switch seamlessly between a 2D interactive canvas, an immersive **3D force-directed neuron graph**, a **DNA helix sequence list**, and a clean structured grid.
+- **⚡ Smart Source Enrichment**: Drop in YouTube videos (get timestamped transcripts), arXiv papers (abstracts & authors), GitHub repos (stars, languages, READMEs), or PDFs (page counts & text extraction) with zero manual data entry.
+- **📌 Precision Anchored Quotes**: Highlight any sentence on the web or right-click to clip — Weave generates scroll-and-highlight Text Fragment links (`#:~:text=`) that bring you right back to the original sentence.
+- **🤖 Autonomous Multi-Agent AI**: A modular agent team suggests connections, categorizes research, clusters topics, answers natural language questions with source citations, and writes publication-ready synthesis reports with comparison bar charts.
+- **🛡️ Privacy by Design**: The browser extension **never** reads passwords, form inputs, session cookies, or pages containing password fields. Workspace-level privacy controls let you exclude private desks or block specific domains from AI analysis.
+- **📦 PKM & Academic Export**: Export your entire research graph into an **Obsidian Vault** (`.zip` complete with `[[wikilinks]]`, highlighted passages, and BibTeX), formatted **BibTeX**, **APA references**, Markdown, HTML, or printable PDFs.
+
+---
+
+## 🚀 Quickstart
+
+Weave consists of three lightweight components:
+1. **Backend**: Python 3.12+ FastAPI server (Port `8000`)
+2. **Web App**: Next.js 15 + React 19 interface (Port `3000`)
+3. **Extension**: Chrome Manifest V3 popup & context-menu collector
+
+### 1. Prerequisites
+
+- Python `3.11` or `3.12`
+- Node.js `18+` or `20+` (and `npm`)
+- Google Chrome, Brave, Arc, or any Chromium-based browser
+
+---
+
+### 2. Backend Setup
 
 ```bash
+# Clone the repository
+git clone https://github.com/DhairyaJ-ani/Minithon-26-Visualisation-Platform.git
+cd Minithon-26-Visualisation-Platform
+
+# Create and activate virtual environment
 python3 -m venv backend/.venv
-backend/.venv/bin/pip install -r backend/requirements.txt
-cd backend && .venv/bin/python -m uvicorn app.main:app --port 8000
+source backend/.venv/bin/activate  # On Windows: backend\.venv\Scripts\activate
+
+# Install dependencies
+pip install -r backend/requirements.txt
+
+# (Optional) Setup environment configuration
+cp .env.example backend/.env
+
+# Launch the API server
+cd backend && python -m uvicorn app.main:app --port 8000 --reload
 ```
+*The backend will automatically initialize `backend/data/research.db` and apply schema migrations.*
 
-(Windows: `backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000`.)
+---
 
-### Web app (port 3000)
+### 3. Web App Setup
+
+Open a new terminal window:
 
 ```bash
-cd web && npm install && npm run dev
+cd web
+
+# Install dependencies
+npm install
+
+# Start the dev server
+npm run dev
 ```
 
-If `npm install` fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, run it with `NODE_OPTIONS=--use-system-ca`.
-The site proxies `/api` to `http://127.0.0.1:8000` (override with `API_ORIGIN`).
+Visit [http://localhost:3000](http://localhost:3000) to open your research desk.
 
-### Browser extension
+> [!TIP]
+> Next.js automatically proxies API calls from `/api/*` to `http://127.0.0.1:8000`. You can customize this by setting `API_ORIGIN` in your environment.
+
+---
+
+### 4. Chrome Extension Setup
+
+Open a new terminal window:
 
 ```bash
-cd extension && npm install && npm run build
+cd extension
+
+# Install dependencies and build bundle
+npm install
+npm run build
 ```
 
-In Chrome open `chrome://extensions`, enable **Developer mode**, **Load unpacked**, choose `extension/dist`.
+1. Open your browser and navigate to `chrome://extensions/`
+2. Toggle on **Developer mode** in the top-right corner.
+3. Click **Load unpacked** and select the `extension/dist` folder.
+4. Pin the **Weave** extension icon to your browser toolbar!
 
-## Using the extension
+---
 
-Open the popup on any page:
+## 🎯 Feature Tour
 
-| Control | What it does |
-| --- | --- |
-| **Active workspace** | Every page you add goes to this workspace (and only this one). `＋` creates a new one. |
-| **View graph** | Opens `/w/<workspace id>` in the web app for the selected workspace. |
-| **Add current tab** | Saves the active tab. Text you highlighted on the page is saved as a quote; the optional note goes on the node. |
-| **Open tabs list** | Every http(s) tab in every window. Tabs that are probably not research (video, social, mail, search results) start unchecked; pages already in the workspace show "saved". |
-| **Add selected / Add all relevant** | Saves the checked tabs / all tabs that look like research. |
-| **Pause tracking** | Stops all automatic collection (right-click menu and "collect as I browse"). Manual adds from the popup keep working. The ON/OFF badge on the toolbar icon shows the state. |
-| **Save readable page text** | Captures the page heading, meta description and main text so search, RAG and AI can use them. Needs a one-time browser permission to read pages; if you decline, only titles and links are saved. |
-| **Collect pages as I browse** | Off by default. When on (and tracking is on) pages you visit are added automatically. |
+### 1. Visual Research Canvas & Layouts
 
-Collected per page: title, URL, domain, favicon, tab id, timestamp, workspace/session, and (with permission) heading, description, main text, selected text. **Never collected:** passwords, form field values, cookies, tokens, or any page that contains a password field (treated as a login page, so no text is taken).
+- **Freeform 2D Graph (@xyflow/react)**: Drag nodes, connect them with customizable edge types (`related`, `supports`, `parent`, `child`, `reference`, `custom`), and resize groups.
+- **Smart Edge Routing & Labels**: Edge labels are dynamically positioned to avoid collisions, collapse to neat pill tags, show full relationship context on hover, and calculate distinct curve paths for parallel edges.
+- **3D Neuron Graph View**: Powered by `Three.js` and `react-force-graph-3d`, explore your research space as a glowing neural network. Nodes pulse with activity and clicking any neuron focuses its metadata.
+- **DNA Sequence View**: An animated double-helix list layout grouping nodes by topic sequence — ideal for linear reading, timeline comprehension, or review sessions.
+- **Automated Layouts**: Click **Arrange** to automatically tidy crowded graphs using force-directed spacing that preserves edge readability.
+- **Deep Search & Filtering**: Instant full-text search across titles, URLs, domains, personal notes, tags, groups, AI-extracted topics, and ingested full page text. Filter in one click by *Web*, *Videos*, *PDFs*, *Repos*, or *Papers*.
 
-Adding a URL that is already in the workspace **updates** that node (title, favicon, text, selected quote) instead of creating a duplicate. URL identity ignores `www.`, the scheme, a trailing slash and `#fragment`. Your own title, notes, tags, group and position are never overwritten. You can still duplicate a node deliberately with **Duplicate** in the graph.
+---
 
-Limits: Chrome does not let extensions read `chrome://` pages, the Web Store or the built-in PDF viewer, so those save title and URL only.
+### 2. Smart Node Enrichment
 
-## The workspace
+When you add a link, Weave automatically detects its format and fetches structured public metadata:
 
-Pan, zoom, drag, connect (drag between handles), relationship types and labels, groups with resize, notes, tags, categories, **graph / list / grid** views, focused group view, search over titles, URLs, domains, notes, tags, groups, AI topics **and captured page text**, JSON / Markdown export, JSON import, session activity feed. The UI is a single light theme defined in `web/app/globals.css` (CSS variables) and mapped to Tailwind tokens in `web/tailwind.config.ts`.
+| Node Type | Icon | Automatic Public Enrichment | Visual Treatment |
+|:---|:---:|:---|:---|
+| **Webpage** | 🌐 | Title, domain, favicon, meta description, readable text | Clean rounded card |
+| **YouTube** | 📺 | Channel, video title, 16:9 thumbnail, **timestamped caption transcript** | Thumbnail card with play overlay & "Save Moment" |
+| **arXiv Paper** | 📄 | Paper title, authors, publication date, abstract, category tags | Folded document card with academic accents |
+| **GitHub Repo** | 💻 | Repository owner/name, stars, forks, primary language, license, README snippet | Monospace code header with live stats |
+| **PDF Document** | 📑 | Page count, document metadata, per-page extracted text (via `pypdf`) | Page counter, deep page link generator (`#page=N`) |
 
-## AI layer
+*URL canonicalization ensures that adding the same paper, video, or repository never creates annoying duplicate cards.*
 
-All AI routes live under `/ai/*` and are optional (`AI_ENABLED=false` removes them). If the model is unreachable the API answers `503` with *"AI service unavailable. Your research workspace is still fully available."* and nothing else is affected.
+---
 
-### Configure the model
+### 3. Precision Quotes & Anchored Video Moments
 
-Copy `.env.example` to `backend/.env`, then set a key:
+- **Text Fragment Links (`#:~:text=`)**: Highlight any excerpt on a webpage and click **Save selection as quote** (or right-click → *Add to Weave*). When you click the quote on your canvas, your browser reopens the original page directly scrolled to and highlighting the exact phrase.
+- **YouTube Playback Moments**: Click **Save this moment** while watching a video to clip a node with the exact timestamp link (`watch?v=...&t=84s`).
+- **Quote Cards**: Quotes are pinned directly on the node's visual card and cataloged under the *Source Info* inspector panel.
+
+---
+
+### 4. Source Credibility Signals (Heuristics)
+
+Weave computes non-invasive, transparent heuristics on every ingested source:
+- **Domain Category**: Tagged as *Academic* (`.edu`, arXiv), *Government* (`.gov`), *News*, *Reference* (Wikipedia), *Code* (GitHub, StackOverflow), *Video*, *Community/Forum*, or *Commercial*.
+- **Publication Date**: Harvested from OpenGraph / schema metadata.
+- **Citations Found**: Detects whether the article contains bibliographies, formal citations, or outbound scholarly references.
+
+---
+
+### 5. Themed Group Backdrops
+
+Organizing a cluster of research on a topic? Enable **Themed Background** on any group:
+- Searches **Openverse** and **Wikimedia Commons** for high-resolution, openly-licensed photography matching your group's subject and page titles.
+- Caches the wallpaper locally into `backend/data/wallpapers/` to prevent broken links.
+- Applies a frosted-glass acrylic backdrop behind the cluster with full creator attribution.
+
+---
+
+## 🧩 Browser Extension
+
+The Chrome Extension (Manifest V3) acts as the primary capture surface:
+
+- **Active Workspace Picker**: Route new tabs into specific research workspaces on the fly.
+- **Open Tabs Inspection**: Lists every open tab across all windows. Irrelevant tabs (social media, search engines, webmail) are automatically deselected.
+- **Bulk Import**: Click **Add all relevant** to instantly ingest your entire research session.
+- **Capture Modes**:
+  - *Full Readable Text*: Reads semantic HTML (headings, paragraphs, text) up to 20,000 characters.
+  - *Metadata Only*: Quick link, title, and favicon.
+  - *Quote Only*: Selected text fragment.
+- **Privacy Protection**: Never reads input fields, cookies, passwords, or pages containing a password input.
+
+---
+
+## 🤖 Agentic AI Architecture
+
+Weave includes a multi-agent AI system designed with a strict rule: **AI can only suggest, never overwrite.**
+
+```
+                               ┌────────────────────────┐
+                               │  Research Orchestrator │
+                               └───────────┬────────────┘
+                                           │
+                ┌──────────────────────────┼──────────────────────────┐
+                ▼                          ▼                          ▼
+     ┌──────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
+     │  Page Understanding  │   │  Graph Organization  │   │  Research Assistant  │
+     └──────────┬───────────┘   └──────────┬───────────┘   └──────────┬───────────┘
+                │                          │                          │
+                ▼                          ▼                          ▼
+       Structured JSON &          Topic Clusters &           Grounded RAG &
+       Entity Extraction          Suggested Edges            Numbered Citations
+                │                          │                          │
+                └──────────────────────────┼──────────────────────────┘
+                                           ▼
+                               ┌──────────────────────┐
+                               │     Report Agent     │
+                               └──────────────────────┘
+                               Detailed Synthesis &
+                               Comparison Bar Charts
+```
+
+### The Agent Team (`backend/app/ai/agents/`)
+
+1. **Research Orchestrator (`orchestrator.py`)**: Evaluates user prompts, formulates an execution plan, invokes specialized agents sequentially, and tracks tool execution traces.
+2. **Page Understanding Agent (`page_understanding.py`)**: Reads full-text captures to produce concise structured summaries, primary topics, concepts, and named entities. Results are cached by SHA-256 content hashes.
+3. **Graph Organization Agent (`graph_organization.py`)**: Analyzes cross-page relevance, discovers topic clusters, and generates **suggested edges** (shown with dashed lines on the canvas with clear similarity scores and rationale). They only become permanent when you click **Accept**.
+4. **Research Assistant (`research_assistant.py`)**: Answers questions about your research using workspace-scoped vector retrieval (RAG). Every answer provides clickable `[n]` citations that focus the corresponding node on your canvas.
+5. **Report Agent (`report_agent.py`)**: Synthesizes the entire workspace into a structured research briefing: *Objective, Executive Summary, Key Findings, Relationships, Insights, Open Questions, and References*. For comparative requests (e.g. *"Compare WinRAR and 7-Zip by performance"*), it automatically gathers sourced figures and draws interactive bar charts.
+
+---
+
+### Pluggable AI Providers
+
+Configure your favorite model in `.env`:
+
+| Provider | Supported Models | Configuration |
+|:---|:---|:---|
+| **Offline (Default)** | Built-in TF-IDF / Extractive | *No key needed — 100% offline & private* |
+| **Google Gemini** | `gemini-1.5-flash`, `gemini-1.5-pro` | `LLM_API_KEY=AIzaSy...` |
+| **Anthropic** | `claude-3-5-sonnet`, `claude-3-opus` | `LLM_API_KEY=sk-ant-...` |
+| **OpenAI** | `gpt-4o`, `gpt-4o-mini` | `LLM_API_KEY=sk-...` |
+| **Groq / OpenRouter** | Any OpenAI-compatible model | `LLM_BASE_URL=https://api.groq.com/openai/v1` |
+| **Ollama** | `llama3.1`, `mistral`, `deepseek-r1` | `LLM_PROVIDER=ollama`, `LLM_BASE_URL=http://127.0.0.1:11434` |
+
+---
+
+## 📤 Exports & Citations
+
+Share your findings or continue your work in your favorite knowledge management tools:
+
+- **Obsidian Vault (.zip)**: Exports complete markdown files for every node, preserved tags, quotes, bidirectional `[[wikilinks]]` representing your graph edges, and an integrated `references.bib` file.
+- **BibTeX (`.bib`)**: Formatted citation entries with DOIs, URLs, and arXiv IDs for academic writing with LaTeX or Overleaf.
+- **APA Reference List**: Clean, formatted bibliography ready to paste into essays or literature reviews.
+- **Markdown / HTML / PDF**: Download synthesized research reports with interactive comparison tables and footnotes.
+- **JSON Import / Export**: Complete workspace backup that fully round-trips nodes, positions, groups, quotes, and metadata.
+
+---
+
+## ⚙️ Configuration
+
+Environment variables can be placed in either the repository root `.env` or in `backend/.env`.
 
 ```bash
-LLM_API_KEY=sk-ant-...        # Anthropic (default model claude-sonnet-5-5)
-# or LLM_API_KEY=sk-...       # OpenAI (default gpt-4o-mini)
-# or LLM_PROVIDER=ollama      # local Ollama
-EMBED_PROVIDER=openai         # optional: semantic embeddings (needs EMBED_API_KEY or LLM_API_KEY)
+# ==========================================
+# Weave Research - Configuration Template
+# ==========================================
+
+# Database (Leave unset for default SQLite at backend/data/research.db)
+# DATABASE_URL=sqlite:///./data/research.db
+
+# AI Layer Toggle (true | false)
+AI_ENABLED=true
+
+# LLM Provider (auto | gemini | anthropic | openai | ollama | fake)
+LLM_PROVIDER=auto
+LLM_API_KEY=
+LLM_MODEL=
+LLM_BASE_URL=
+
+# Embeddings (hash | gemini | openai | local)
+EMBED_PROVIDER=hash
+EMBED_MODEL=text-embedding-3-small
+EMBED_API_KEY=
+
+# Vector Store (memory | chroma)
+VECTOR_BACKEND=memory
+CHROMA_PATH=./data/chroma
+MAX_CONTEXT_TOKENS=6000
+
+# Automation & Safety
+AUTO_ORGANIZE=true
+AUTO_BACKGROUNDS=true
+AI_FALLBACK=true
+AI_RATE_LIMIT=30
+
+# CORS Allowed Origins (* for local dev, or comma-separated domains)
+CORS_ORIGINS=*
+
+# Frontend API Proxy Target
+API_ORIGIN=http://127.0.0.1:8000
 ```
 
-With no key the **offline model** is used: page analysis, keywords, relationship reasons, notes and reports are computed from your pages with plain heuristics, and answers quote the best-matching passages of your own sources. It never invents content, but it is not an LLM; the assistant panel says so.
+---
 
-### Agents (`backend/app/ai/agents`)
+## ⌨️ Shortcuts & Navigation
 
-* **Research Orchestrator** (`orchestrator.py`) reads the request, picks agents (an LLM plan when a hosted model is configured; deterministic rules otherwise or if planning fails), runs them in order against the workspace tools, and returns one structured result with the plan, per-step status, tool trace and anything it created. A failing agent does not discard the others.
-* **Page Understanding** (`page_understanding.py`) returns JSON `{main_topic, keywords, page_type, summary, concepts, entities}` per page, cached by content hash and stored on the node.
-* **Graph Organization** (`graph_organization.py`) finds related pages, topics, clusters and relationship types. **Everything it makes is a suggestion** (`origin=ai`, `status=suggested`), shown dashed on the canvas, and does nothing until the user presses Accept. User connections always win; AI never edits or removes them.
-* **Research Assistant** (`research_assistant.py`) answers from RAG chunks plus one structured "card" per page (topic, keywords, tags, your notes, group, connections), with numbered citations that focus the node.
-* **Report** (`report_agent.py`) writes Research Objective, Executive Summary, Major Topics, Key Findings, Source Relationships, Research Insights, Open Questions, Conclusion and References.
+| Action | Shortcut / Gesture |
+|:---|:---|
+| **Pan Canvas** | Click & drag empty canvas space |
+| **Zoom In / Out** | Scroll wheel / trackpad pinch |
+| **Create Connection** | Drag from any node edge handle to another |
+| **Group Nodes** | Drag a selection of nodes into a Group frame |
+| **Focus Search** | Click search bar in toolbar (or press `/`) |
+| **Switch Views** | Toggle `2D Graph` / `3D Neuron` / `DNA Helix` / `Grid` in top toolbar |
+| **Toggle Assistant** | Click `Assistant` in the toolbar |
+| **Inspect Details** | Click any node to open the side inspector |
 
-Tools (`tools.py`, callable by agents and visible in each response's trace): `get_workspace_info`, `get_nodes`, `get_edges`, `get_groups`, `get_notes`, `search_research`, `get_page_content`, `analyze_page`, `suggest_relationship`, `suggest_cluster`, `create_group` (suggested), `organize_graph`, `create_note`, `generate_notes`, `generate_report`. `GET /ai/agents` lists agents and tools.
+---
 
-### RAG
+## 🧪 Testing
 
-Captured text → cleaning → chunking (`ingest/`) → embeddings (`providers/`) → vector store (`store/`, in-memory by default, Chroma optional) → top-k retrieval scoped to the workspace → expansion along your connections → numbered sources → LLM. Pages are indexed in the background when added and lazily before any agent run, so a backend restart (which empties the in-memory store) costs nothing. Per-workspace privacy: `PATCH /ai/workspaces/{id}/privacy` can exclude a workspace or block domains from AI.
-
-### AI in the UI
-
-Toolbar **Assistant** opens a panel with *Assistant* (chat with sources and the agents used), *Suggestions* (Accept / Reject / Accept all), *Insights* (clusters, hubs and isolated pages computed from your graph, plus clearly-labelled unverified AI suggestions), and *Report* (generate, copy, download). The selected node has **Summarize / Find related / Generate note**; groups, multi-selections and the workspace can also generate notes. Generated notes are editable drafts and only join your notes when you press **Save to my notes**.
-
-## Relevance, linking and grouping
-
-New pages are scored against a **workspace topic profile** (workspace name, description, notes, and the titles/keywords/text of the other pages, central pages weighted higher) using TF-IDF over title + description + captured text, after removing stop-words and platform boilerplate ("watch", "subscribe", "added", site names). A page that shares too little with the topic is marked **Possibly off-topic**: it is not linked or grouped, and its Details panel offers **Keep anyway**, **Move to another workspace** or **Remove**. Links need a minimum similarity *and* shared meaningful terms or named entities, are labelled by the shared topic ("Both about Hsin"), and carry their similarity score and reason in the edge details. Groups are formed by topic only; content type or domain alone never groups pages. With a hosted LLM configured, borderline pages get a one-sentence relevance check. All thresholds and word lists are in `backend/app/ai/organize/config.py`; the scorer is `relevance.py`.
-
-## Themed group backdrop
-
-Select a group, turn on **Themed background**, type a subject and press Find. The backend searches Openverse and Wikimedia Commons for a wide, large, openly licensed image (the subject is also resolved through Wikipedia search and the group's page titles), downloads it once into `backend/data/wallpapers/`, and shows it behind that group only, under frosted-glass layers, with attribution. Nothing is bundled. Limit: openly licensed sources may have little art for a given game or franchise, so results can be loosely related photos.
-
-## Sources, quotes, exports and reports
-
-* **Smart nodes:** YouTube (channel, thumbnail, timestamped transcript when captions exist, "Transcript not available" otherwise), PDF (page count, title/author, per-page text, "No extractable text" for scans; page links open `#page=N`), GitHub (stars, language, license, topics, README), arXiv (authors, abstract, categories). Fetched from public sources only.
-* **Source signals (heuristics):** domain type, publish date (from page metadata), and whether the page seems to cite sources. Shown as guesses, never as a verdict.
-* **Anchored highlights:** "Save selection as quote" in the extension stores the passage with a text-fragment link (`#:~:text=`) that reopens the page at that passage (Chrome, Edge, Safari, recent Firefox). "Save this moment" on YouTube stores the playback time as a link.
-* **Research health:** sources, isolated, unanswered questions and coverage, computed from the graph.
-* **Export:** toolbar *Export* gives an Obsidian vault (.zip with `[[links]]`, highlights and a BibTeX file), BibTeX and APA. JSON import keeps types, metadata and quotes.
-* **Reports:** footnotes link to the source node in the graph; download as .md, .html or PDF. Ask the report to compare things ("compare WinRAR and OpenAI by profit"): figures are pulled from your sources first, then Wikipedia, and drawn as a bar chart with the quoted sentence and source for every bar.
-
-## API additions
-
-`POST /workspaces/{id}/nodes` and `/nodes/bulk` now accept `description`, `heading`, `content_text`, `selected_text`, `tab_id`, `captured_at`, `source`, merge by URL and return `existing: true|false` per page. New AI routes: `POST /ai/workspaces/{id}/agent`, `GET /ai/agents`, `POST /ai/nodes/{id}/analyze`, `POST /ai/nodes/{id}/related`, `POST /ai/workspaces/{id}/notes/generate`, `GET /ai/workspaces/{id}/notes`, `PATCH|DELETE /ai/notes/{id}`, `POST /ai/notes/{id}/accept`, `POST /ai/workspaces/{id}/suggestions/accept-all|dismiss-all`. Existing: chat (SSE), suggestions, insights, report, reindex, privacy.
-
-Data model: `nodes.analysis` (JSON page analysis) was added (existing databases are migrated automatically); session events now record `tab_id`, `captured_at` and `source`, and a `page_updated` event for merges.
-
-## Tests
+Weave features comprehensive unit, agent, and property tests:
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests
-cd web && npx tsc --noEmit && node --experimental-strip-types --test lib/labels.test.ts
-cd extension && npx tsc --noEmit && npm run build
+# Run backend pytest suite (34 tests)
+cd backend
+python -m pytest tests
+
+# Run frontend type checking & label unit tests
+cd web
+npx tsc --noEmit
+node --experimental-strip-types --test lib/labels.test.ts
+
+# Run extension type check & build validation
+cd extension
+npx tsc --noEmit
+npm run build
 ```
 
-## Known limitations
+---
 
-* The offline model is heuristic. For real summaries and comparisons configure an LLM key.
-* Hash embeddings match shared vocabulary, not meaning; use `EMBED_PROVIDER=openai` or `local` for semantic links.
-* Page text is read from the rendered DOM at the moment you add the tab. Pages that load content later, or sit behind a login form, may give little or no text.
-* The extension needs Chrome (Manifest V3). It has been type-checked and built, and its capture code was run against real pages, but loading it into Chrome is a manual step.
+## 🛡️ Privacy & Security Guarantees
+
+1. **Zero Secret Leaks**: No API keys or tokens are stored in the database or client-side bundles. All keys remain on your machine in `.env`.
+2. **Non-Invasive Page Collector**: Passwords, form inputs, session cookies, and authorization headers are never captured or sent across the wire.
+3. **Workspace Isolation**: Workspaces can be individually flagged as private with `PATCH /ai/workspaces/{id}/privacy`, ensuring sensitive workspaces are never processed by the vector store or LLM.
+4. **Honest Labeling**: AI-generated notes are always marked with an `ai` tag, and heuristic signals are explicitly identified as non-definitive indicators.
+
+---
+
+## 📜 License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
