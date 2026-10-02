@@ -28,6 +28,7 @@ def _client(tmp_path, monkeypatch, *, ai=True):
     monkeypatch.setenv("AI_RETRY_BASE_S", "0")
     monkeypatch.setenv("AUTO_ORGANIZE", "false")
     monkeypatch.setenv("AUTO_BACKGROUNDS", "false")
+    monkeypatch.setenv("AI_RATE_LIMIT", "10000")
     reset_singletons()
     init_db(url)
     client = TestClient(app)
@@ -265,3 +266,14 @@ def test_failing_hosted_model_falls_back_to_offline_answers_and_notes(tmp_path, 
         assert refused.status_code == 422 and "No readable text" in refused.json()["detail"]
     finally:
         set_llm_override(None)
+
+
+def test_find_related_uses_evidence_and_explains_empty_result(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    ws = client.post("/workspaces", json={"name": "AI"}).json()["id"]
+    pages = _pages(client, ws)
+    found = client.post(f"/ai/nodes/{pages[0]['id']}/related").json()
+    assert found["suggestions"]["edges"] and found["suggestions"]["edges"][0]["reason"].startswith("Both about")
+    lone = client.post(f"/workspaces/{ws}/nodes", json={"title": "Sourdough baking", "url": "https://bread.example/a", "content_text": "Sourdough starter flour water fermentation crumb."}).json()
+    none = client.post(f"/ai/nodes/{lone['id']}/related").json()
+    assert not none["suggestions"]["edges"] and "No related pages found" in none["summary"]

@@ -84,7 +84,11 @@ export const useAi = create<AiState>((set, get) => {
     reportSources: [],
     reportData: null,
     notice: null,
-    openPanel: (tab) => set((state) => ({ open: true, tab: tab ?? state.tab })),
+    openPanel: (tab) => {
+      set((state) => ({ open: true, tab: tab ?? state.tab }));
+      // Re-check the model every time the panel opens, so a changed .env shows without a page reload.
+      void api.aiHealth().then((h) => set({ offline: h.offline, mode: h.llm_mode })).catch(() => undefined);
+    },
     closePanel: () => set({ open: false }),
     setTab: (tab) => set({ tab }),
     setNotice: (notice) => set({ notice }),

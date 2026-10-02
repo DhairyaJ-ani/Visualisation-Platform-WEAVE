@@ -212,7 +212,7 @@ class Pair:
         return f"Both about {self.topic}. Shared: {shared}. Similarity {self.score:.2f}."
 
 
-def candidate_pairs(nodes: list[Node], vectors: dict[str, list[float]] | None = None) -> list[Pair]:
+def candidate_pairs(nodes: list[Node], vectors: dict[str, list[float]] | None = None, only: str | None = None) -> list[Pair]:
     """Pairs with real evidence: similarity above the floor AND enough shared meaningful terms/entities."""
     docs = [make_doc(n) for n in nodes]
     if len(docs) < 2:
@@ -228,6 +228,8 @@ def candidate_pairs(nodes: list[Node], vectors: dict[str, list[float]] | None = 
     pairs: list[Pair] = []
     for i in range(len(docs)):
         for j in range(i + 1, len(docs)):
+            if only and only not in (docs[i].node_id, docs[j].node_id):
+                continue
             score = float(sim[i, j])
             if score < C.PAIR_MIN_SIMILARITY:
                 continue
