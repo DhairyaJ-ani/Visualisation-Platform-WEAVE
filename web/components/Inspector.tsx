@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Trash2 } from "lucide-react";
+import { ExternalLink, FlaskConical, Trash2 } from "lucide-react";
 import { CATEGORIES, GROUP_COLORS, RELATIONS, lightGroupColor } from "@/lib/categories";
 import { AiNoteDraft } from "@/components/ai/AiNoteDraft";
 import { RelevanceNotice } from "@/components/RelevanceNotice";
@@ -11,6 +11,7 @@ import { KindDetails } from "@/components/KindDetails";
 import { NodeAiActions } from "@/components/ai/NodeAiActions";
 import { api } from "@/lib/api";
 import { buttonClass, fieldClass, primaryClass } from "@/lib/ui";
+import { useExperiments } from "@/store/experiments";
 import { useWorkspace } from "@/store/workspace";
 
 function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
@@ -170,6 +171,16 @@ export function Inspector({ open }: { open: boolean }) {
           <label className="block text-xs text-mute" htmlFor="node-notes">Notes</label>
           <textarea id="node-notes" className={`${fieldClass} min-h-28 resize-none`} value={notes} onChange={(event) => setNotes(event.target.value)} />
           <NodeAiActions page={page} />
+          {page.kind !== "experiment" && page.kind !== "result" && (
+            <button
+              className={`${buttonClass} w-full`}
+              type="button"
+              onClick={() => useExperiments.getState().openPanel({ createFromNodeIds: [page.id] })}
+            >
+              <FlaskConical className="h-4 w-4 text-focus" />
+              Create experiment from this node
+            </button>
+          )}
           <div>
             <p className="mb-1 text-xs text-mute">Tags</p>
             <TagEditor tags={page.tags} onChange={(tags) => void updateNode(page.id, { tags })} />

@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { FlaskConical, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { kindMeta } from "@/lib/kinds";
 import type { PageNode } from "@/lib/types";
-import { buttonClass } from "@/lib/ui";
+import { buttonClass, primaryClass } from "@/lib/ui";
+import { useExperiments } from "@/store/experiments";
 import { useWorkspace } from "@/store/workspace";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -72,6 +73,32 @@ export function KindDetails({ page }: { page: PageNode }) {
       {page.kind === "youtube" && (
         <div className="space-y-1">
           {str(meta.channel) && <p><strong>Channel:</strong> {str(meta.channel)}</p>}
+        </div>
+      )}
+      {(page.kind === "experiment" || page.kind === "result") && (
+        <div className="space-y-2">
+          {str(meta.status) && <p><strong>Status:</strong> {str(meta.status)}</p>}
+          {str(meta.source_type) && <p><strong>Source type:</strong> {str(meta.source_type)}</p>}
+          {typeof meta.metrics === "object" && meta.metrics !== null && (
+            <div className="rounded-lg border border-line bg-white p-2 text-xs">
+              {Object.entries(meta.metrics as Record<string, unknown>).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-2">
+                  <span className="text-mute">{k}</span>
+                  <span className="font-mono font-medium">{String(v)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {str(meta.experiment_id) && (
+            <button
+              type="button"
+              className={`${primaryClass} w-full`}
+              onClick={() => useExperiments.getState().openPanel({ experimentId: str(meta.experiment_id) })}
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              Open in Experiments
+            </button>
+          )}
         </div>
       )}
     </section>

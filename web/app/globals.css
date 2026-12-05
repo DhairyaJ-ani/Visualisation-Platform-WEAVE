@@ -309,6 +309,34 @@ select {
 }
 
 .page-card.kind-youtube { border-radius: 12px; }
+.page-card.kind-experiment {
+  border-left: 5px solid rgb(var(--ok));
+  border-radius: 10px;
+}
+.page-card.kind-result {
+  border-left: 5px solid #b7791f;
+  background: linear-gradient(180deg, #fffdf7 0%, #ffffff 32%);
+}
+.page-card.kind-error {
+  border-left: 5px solid rgb(var(--danger));
+  background: #fff9f5;
+}
+.page-card.kind-ai_insight {
+  border-style: dashed;
+  border-color: rgb(var(--focus));
+}
+.page-card.kind-dataset {
+  border-top: 4px solid #0f766e;
+}
+.page-card.kind-notebook {
+  border-left: 4px dashed #4338ca;
+}
+.page-card.kind-question {
+  border-left: 4px solid #be185d;
+}
+.page-card.kind-note {
+  background: rgb(var(--bg));
+}
 .page-card-thumb { position: relative; aspect-ratio: 16 / 9; background: #20261f; }
 .page-card-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .page-card-play {

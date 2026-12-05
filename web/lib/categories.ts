@@ -6,6 +6,13 @@ export const CATEGORIES = [
   { id: "documentation", label: "Documentation", color: "#15803d" },
   { id: "question", label: "Question", color: "#be185d" },
   { id: "to-read", label: "To Read", color: "#c2410c" },
+  { id: "dataset", label: "Dataset", color: "#0f766e" },
+  { id: "notebook", label: "Notebook", color: "#4338ca" },
+  { id: "note", label: "Note", color: "#526b12" },
+  { id: "experiment", label: "Experiment", color: "#15803d" },
+  { id: "result", label: "Result", color: "#b7791f" },
+  { id: "error", label: "Error / Fix", color: "#a65322" },
+  { id: "ai-insight", label: "AI Insight", color: "#7c3aed" },
 ] as const;
 
 export const RELATIONS = [

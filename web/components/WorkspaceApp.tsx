@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { AssistantPanel } from "./ai/AssistantPanel";
 import { SuggestionBanner } from "./ai/SuggestionBanner";
+import { AgentsPanel } from "./agents/AgentsPanel";
 import { Canvas } from "./Canvas";
+import { ExperimentsPanel } from "./experiments/ExperimentsPanel";
 import { Graph3D } from "./Graph3D";
 import { Inspector } from "./Inspector";
 import { Sidebar } from "./Sidebar";
@@ -110,6 +112,8 @@ export function WorkspaceApp({ id, focus, group }: { id: string; focus?: string 
       </main>
       <Inspector open={inspectorOpen} />
       <AssistantPanel />
+      <ExperimentsPanel />
+      <AgentsPanel />
     </div>
   );
 }
