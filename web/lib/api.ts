@@ -1,10 +1,21 @@
 import type {
+  AgentActivity,
+  AgentInfo,
+  AgentTask,
+  CreateExperimentPayload,
+  Experiment,
+  ExperimentComparison,
+  ExperimentDebugResponse,
+  ExperimentLogsResponse,
+  ExperimentResultsResponse,
+  ExperimentRun,
   GraphEdge,
   LayoutPayload,
   PageAnalysis,
   PageDraft,
   PageNode,
   ResearchGroup,
+  ResearchMemoryItem,
   SearchHit,
   SessionInfo,
   Workspace,
@@ -126,6 +137,56 @@ export const api = {
   discardNote: (id: string) => request<void>(`/ai/notes/${id}`, { method: "DELETE" }),
   insights: (id: string) => request<InsightView>(`/ai/workspaces/${id}/insights`),
   latestReport: (id: string) => request<{ markdown: string; sources?: ReportSource[] }>(`/ai/workspaces/${id}/report/latest`),
+
+  // Experiment Engine
+  experiments: (workspaceId?: string) =>
+    request<Experiment[]>(workspaceId ? `/experiments?workspace_id=${encodeURIComponent(workspaceId)}` : "/experiments"),
+  experiment: (id: string) => request<Experiment>(`/experiments/${id}`),
+  createExperiment: (body: CreateExperimentPayload) =>
+    request<Experiment>("/experiments", { method: "POST", body: JSON.stringify(body) }),
+  runExperiment: (id: string, paramsOverride?: Record<string, unknown>) =>
+    request<ExperimentRun>(`/experiments/${id}/run`, {
+      method: "POST",
+      body: JSON.stringify(paramsOverride ? { params_override: paramsOverride } : {}),
+    }),
+  cancelExperiment: (id: string) =>
+    request<ExperimentRun>(`/experiments/${id}/cancel`, { method: "POST", body: JSON.stringify({}) }),
+  experimentLogs: (id: string) => request<ExperimentLogsResponse>(`/experiments/${id}/logs`),
+  experimentResults: (id: string) => request<ExperimentResultsResponse>(`/experiments/${id}/results`),
+  experimentDebug: (id: string) => request<ExperimentDebugResponse>(`/experiments/${id}/debug`),
+  experimentCompare: (id: string) => request<ExperimentComparison>(`/experiments/${id}/compare`),
+  rerunExperiment: (id: string, body: { title?: string; params?: Record<string, unknown>; auto_run?: boolean }) =>
+    request<Experiment>(`/experiments/${id}/rerun`, { method: "POST", body: JSON.stringify(body) }),
+  recoverExperiment: (id: string) =>
+    request<{ fix: { id: string; applied: boolean }; run: ExperimentRun }>(`/experiments/${id}/recover`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  // Agent Orchestration & Research Memory
+  agents: () => request<{ agents: AgentInfo[] }>("/agents"),
+  agentTasks: (workspaceId?: string) =>
+    request<AgentTask[]>(workspaceId ? `/agents/tasks?workspace_id=${encodeURIComponent(workspaceId)}` : "/agents/tasks"),
+  agentTask: (id: string) => request<AgentTask>(`/agents/tasks/${id}`),
+  createAgentTask: (body: { workspace_id: string; title: string; message?: string }) =>
+    request<AgentTask>("/agents/tasks", { method: "POST", body: JSON.stringify(body) }),
+  agentTaskAction: (
+    id: string,
+    action: "pause" | "resume" | "cancel" | "approve" | "reject" | "redirect",
+    instruction?: string,
+  ) =>
+    request<AgentTask>(`/agents/tasks/${id}/${action}`, {
+      method: "POST",
+      body: JSON.stringify(instruction ? { instruction } : {}),
+    }),
+  agentActivity: (workspaceId?: string) =>
+    request<AgentActivity[]>(
+      workspaceId ? `/agents/activity?workspace_id=${encodeURIComponent(workspaceId)}` : "/agents/activity",
+    ),
+  researchMemory: (workspaceId?: string) =>
+    request<ResearchMemoryItem[]>(
+      workspaceId ? `/research-memory?workspace_id=${encodeURIComponent(workspaceId)}` : "/research-memory",
+    ),
 };
 
 export type Citation = { n?: number; node_id?: string; title?: string; url?: string; snippet?: string };

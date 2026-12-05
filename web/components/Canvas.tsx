@@ -101,6 +101,8 @@ function FlowCanvas() {
       page.favicon,
       page.url,
       page.domain,
+      page.kind,
+      page.meta?.status,
     ]),
     groups: groups.map((group) => [group.id, group.x, group.y, group.width, group.height, group.name, group.color, group.notes, group.background?.enabled, group.background?.url]),
     edges: graphEdges.map((edge) => [edge.id, edge.source_id, edge.target_id, edge.relation, edge.label]),

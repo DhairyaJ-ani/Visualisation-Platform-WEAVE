@@ -137,3 +137,197 @@ export type PageAnalysis = {
   entities: string[];
   origin?: string;
 };
+
+export type ExperimentDatasetRef = {
+  name: string;
+  format: string;
+  inline_content?: string;
+  url?: string;
+};
+
+export type ExperimentArtifact = {
+  id: string;
+  run_id: string;
+  experiment_id: string;
+  name: string;
+  rel_path: string;
+  kind: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  download_url: string;
+  created_at: string;
+};
+
+export type ExperimentResultTable = {
+  name: string;
+  columns: string[];
+  rows: string[][];
+};
+
+export type ExperimentResult = {
+  id: string;
+  run_id: string;
+  experiment_id: string;
+  summary: string;
+  metrics: Record<string, number | string>;
+  tables: ExperimentResultTable[];
+  graph_node_id: string | null;
+  created_at: string;
+};
+
+export type ExperimentRun = {
+  id: string;
+  experiment_id: string;
+  parent_run_id: string | null;
+  run_number: number;
+  status: string;
+  sandbox_mode: string;
+  isolation_details?: Record<string, unknown>;
+  command: string;
+  params: Record<string, unknown>;
+  env_snapshot?: Record<string, unknown>;
+  safety_report?: { blocked: boolean; requires_approval: boolean; findings: unknown[] };
+  approval_required?: boolean;
+  approval_reason?: string;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  exit_code: number | null;
+  duration_ms: number | null;
+  error_report: Record<string, unknown> | string | null;
+  error_graph_node_id?: string | null;
+  result: ExperimentResult | null;
+  artifacts: ExperimentArtifact[];
+  fixes: unknown[];
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+};
+
+export type ExperimentChildSummary = {
+  id: string;
+  title: string;
+  status: string;
+};
+
+export type Experiment = {
+  id: string;
+  workspace_id: string;
+  parent_experiment_id: string | null;
+  title: string;
+  description: string;
+  source_type: string;
+  source_node_ids: string[];
+  dataset_refs: ExperimentDatasetRef[];
+  files: Record<string, string>;
+  entry_command: string;
+  env_config: Record<string, unknown>;
+  dependencies: string[];
+  params: Record<string, unknown>;
+  status: string;
+  graph_node_id: string | null;
+  what_if_children: ExperimentChildSummary[];
+  latest_run: ExperimentRun | null;
+  runs?: ExperimentRun[];
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+};
+
+export type ExperimentLogEntry = {
+  ts: string;
+  stream: string;
+  line: string;
+};
+
+export type ExperimentLogsResponse = {
+  experiment_id: string;
+  run_id: string | null;
+  status: string;
+  entries: ExperimentLogEntry[];
+  total: number;
+  offset: number;
+  has_more: boolean;
+};
+
+export type ExperimentComparison = {
+  original: { title: string; status: string; params: Record<string, unknown>; metrics: Record<string, unknown> };
+  rerun: { title: string; status: string; params: Record<string, unknown>; metrics: Record<string, unknown> };
+  param_diffs: { param: string; original: unknown; rerun: unknown }[];
+  metric_diffs: { metric: string; original: unknown; rerun: unknown; delta: number | null; pct_change: number | null }[];
+};
+
+export type ExperimentResultsResponse = {
+  experiment_id: string;
+  run_id: string | null;
+  run_number: number;
+  status: string;
+  duration_ms: number | null;
+  result: ExperimentResult | null;
+  artifacts: ExperimentArtifact[];
+  comparison: ExperimentComparison | null;
+};
+
+export type ExperimentDebugResponse = {
+  experiment_id: string;
+  run_id: string | null;
+  status: string;
+  sandbox_mode: string;
+  exit_code: number | null;
+  error_report: Record<string, unknown> | string | null;
+  fixes: unknown[];
+  stderr_tail: string[];
+};
+
+export type CreateExperimentPayload = {
+  workspace_id: string;
+  title: string;
+  description?: string;
+  source_type?: string;
+  source_node_ids?: string[];
+  dataset_refs?: ExperimentDatasetRef[];
+  files?: Record<string, string>;
+  entry_command?: string;
+  env_config?: Record<string, unknown>;
+  dependencies?: string[];
+  params?: Record<string, unknown>;
+};
+
+export type AgentInfo = {
+  name: string;
+  status: string;
+};
+
+export type AgentTask = {
+  id: string;
+  workspace_id: string;
+  title: string;
+  assigned_agent: string;
+  status: string;
+  progress: number;
+  requires_approval: boolean;
+  proposed_action?: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AgentActivity = {
+  id: string;
+  workspace_id: string;
+  task_id: string;
+  agent: string;
+  status: string;
+  message: string;
+  created_at: string;
+};
+
+export type ResearchMemoryItem = {
+  id: string;
+  workspace_id: string;
+  kind: string;
+  verified: boolean;
+  title: string;
+  detail: string;
+  tags: string[];
+  created_at: string;
+};

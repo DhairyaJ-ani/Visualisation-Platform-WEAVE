@@ -1,11 +1,13 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Box, Download, LayoutGrid, List, MousePointer2, Network, Plus, Rows3, Search, Image as ImageIcon, Shapes, Sparkles } from "lucide-react";
+import { Bot, Box, Download, FlaskConical, LayoutGrid, Link2, List, MousePointer2, Network, Plus, Rows3, Search, Image as ImageIcon, Shapes, Sparkles } from "lucide-react";
 import { CATEGORIES, GROUP_COLORS } from "@/lib/categories";
 import { KINDS } from "@/lib/kinds";
 import { api, downloadExport } from "@/lib/api";
+import { useAgents } from "@/store/agents";
 import { useAi } from "@/store/ai";
+import { useExperiments } from "@/store/experiments";
 import { groupMatches, pageMatches } from "@/lib/search";
 import { buttonClass, fieldClass, primaryClass } from "@/lib/ui";
 import { useWorkspace } from "@/store/workspace";
@@ -47,11 +49,16 @@ export function Toolbar({
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
+  const [newCategory, setNewCategory] = useState("reference");
   const [searchOpen, setSearchOpen] = useState(false);
 
   const aiEnabled = useAi((state) => state.enabled);
   const openAssistant = useAi((state) => state.openPanel);
   const pendingSuggestions = useAi((state) => state.suggestions.edges.length + state.suggestions.groups.length);
+  const openExperiments = useExperiments((state) => state.openPanel);
+  const experimentCount = useExperiments((state) => state.experiments.length);
+  const openAgents = useAgents((state) => state.openPanel);
+  const pendingApprovals = useAgents((state) => state.tasks.filter((t) => t.status === "awaiting_approval" || t.requires_approval).length);
   const [contentHits, setContentHits] = useState<{ id: string; title: string; subtitle: string }[]>([]);
 
   // Captured page text and AI topics live on the server; search them there and merge with the instant local matches.
@@ -120,10 +127,11 @@ export function Toolbar({
   async function onAddPage(event: FormEvent) {
     event.preventDefault();
     if (!url.trim()) return;
-    const created = await addPage({ url: url.trim(), title: title.trim() });
+    const created = await addPage({ url: url.trim(), title: title.trim(), category: newCategory });
     if (created) {
       setUrl("");
       setTitle("");
+      setNewCategory("reference");
       setAdding(false);
     }
   }
@@ -185,19 +193,20 @@ export function Toolbar({
           </div>
         )}
       </div>
-      <div className="flex gap-1" role="group" aria-label="Filter by type">
-        {[{ id: null, label: "All" }, ...KINDS].map((item) => (
-          <button
-            key={item.id ?? "all"}
-            type="button"
-            aria-pressed={kindFilter === item.id}
-            className={`rounded-full border px-2.5 py-1 text-xs ${kindFilter === item.id ? "border-focus bg-lime font-medium text-onaccent" : "border-line bg-white text-mute hover:bg-subtle"}`}
-            onClick={() => setKindFilter(item.id)}
-          >
+      <select
+        className={fieldClass}
+        style={{ width: "auto" }}
+        aria-label="Filter by type"
+        value={kindFilter ?? ""}
+        onChange={(event) => setKindFilter(event.target.value || null)}
+      >
+        <option value="">All types</option>
+        {KINDS.map((item) => (
+          <option key={item.id} value={item.id}>
             {item.label}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
       <select
         className={fieldClass}
         style={{ width: "auto" }}
@@ -328,6 +337,16 @@ export function Toolbar({
               Title
             </label>
             <input id="page-title" className={fieldClass} value={title} placeholder="Optional" onChange={(event) => setTitle(event.target.value)} />
+            <label className="mb-1 mt-2 block text-xs text-mute" htmlFor="page-category">
+              Category
+            </label>
+            <select id="page-category" className={fieldClass} value={newCategory} onChange={(event) => setNewCategory(event.target.value)}>
+              {CATEGORIES.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.label}
+                </option>
+              ))}
+            </select>
             <button className={`${primaryClass} mt-3 w-full`} type="submit">
               Add to map
             </button>
@@ -353,8 +372,30 @@ export function Toolbar({
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-subtle"
+            onClick={(e) => {
+              if (typeof window !== "undefined" && navigator.clipboard) {
+                void navigator.clipboard.writeText(window.location.href);
+                useWorkspace.setState({ status: "Workspace link copied to clipboard" });
+              }
+              (e.currentTarget.closest("details") as HTMLDetailsElement).open = false;
+            }}
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            Copy workspace link
+          </button>
         </div>
       </details>
+      <button className={buttonClass} type="button" onClick={() => openExperiments()}>
+        <FlaskConical className="h-4 w-4 text-focus" />
+        Experiments{experimentCount > 0 ? ` · ${experimentCount}` : ""}
+      </button>
+      <button className={buttonClass} type="button" onClick={() => openAgents()}>
+        <Bot className="h-4 w-4 text-focus" />
+        Agents{pendingApprovals > 0 ? ` · ${pendingApprovals}` : ""}
+      </button>
       {aiEnabled && (
         <button className={buttonClass} type="button" onClick={() => openAssistant()}>
           <Sparkles className="h-4 w-4 text-focus" />
