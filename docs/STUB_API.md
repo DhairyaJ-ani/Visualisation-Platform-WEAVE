@@ -45,3 +45,4 @@ API_ORIGIN=http://127.0.0.1:8001 npm run dev
 - **Person 2 Agent Orchestration & Memory**: `/agents`, `/agents/tasks`, `/agents/tasks/{id}/{pause|resume|cancel|approve|reject|redirect}`, `/agents/activity`, `/research-memory`
 
 > **Note:** Stub data is stored in memory and resets whenever `stub_api.py` restarts.
+
