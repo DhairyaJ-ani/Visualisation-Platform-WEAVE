@@ -230,13 +230,23 @@ Weave includes a multi-agent AI system designed with a strict rule: **AI can onl
                                Comparison Bar Charts
 ```
 
-### The Agent Team (`backend/app/ai/agents/`)
+### The Agent Team (`backend/app/ai/agents/` & `backend/app/ai/orchestration/`)
 
-1. **Research Orchestrator (`orchestrator.py`)**: Evaluates user prompts, formulates an execution plan, invokes specialized agents sequentially, and tracks tool execution traces.
+1. **Stateful Research Orchestrator (`orchestration/engine.py`)**: Evaluates research tasks, assigns specialist agents, tracks step-by-step progress in SQLite, supports pause/resume/cancel/redirect, and enforces human-in-the-loop approval before sensitive operations.
 2. **Page Understanding Agent (`page_understanding.py`)**: Reads full-text captures to produce concise structured summaries, primary topics, concepts, and named entities. Results are cached by SHA-256 content hashes.
 3. **Graph Organization Agent (`graph_organization.py`)**: Analyzes cross-page relevance, discovers topic clusters, and generates **suggested edges** (shown with dashed lines on the canvas with clear similarity scores and rationale). They only become permanent when you click **Accept**.
 4. **Research Assistant (`research_assistant.py`)**: Answers questions about your research using workspace-scoped vector retrieval (RAG). Every answer provides clickable `[n]` citations that focus the corresponding node on your canvas.
-5. **Report Agent (`report_agent.py`)**: Synthesizes the entire workspace into a structured research briefing: *Objective, Executive Summary, Key Findings, Relationships, Insights, Open Questions, and References*. For comparative requests (e.g. *"Compare WinRAR and 7-Zip by performance"*), it automatically gathers sourced figures and draws interactive bar charts.
+5. **Dataset Analysis Agent (`dataset_analysis.py`)**: Inspects workspace sources, notes, and research memory to identify available datasets, formats, and constraints.
+6. **Experiment Planning Agent (`experiment_planning.py`)**: Proposes reproducible experiment specifications (code, entry command, parameters, dataset references) for researcher approval before execution.
+7. **Results Analysis Agent (`results_analysis.py`)**: Interprets Experiment Engine outcomes, separates verified sandbox metrics from AI commentary, and records verified outcomes, errors, and suggested fixes to Research Memory.
+8. **Report Agent (`report_agent.py`)**: Synthesizes the entire workspace into a structured research briefing: *Objective, Executive Summary, Key Findings, Relationships, Insights, Open Questions, and References*. For comparative requests (e.g. *"Compare WinRAR and 7-Zip by performance"*), it automatically gathers sourced figures and draws interactive bar charts.
+
+### Persistent Research Memory, Activity & Human Control
+
+- **Human-in-the-Loop Controls**: Pause, resume, cancel, redirect with new instructions, or approve/reject proposed experiment plans via `/api/agents/tasks/{id}/*`.
+- **Activity & Performance Tracking**: Every agent step, approval request, error, and outcome is logged to SQLite (`GET /api/agents/activity`) alongside per-agent completion, approval, and timing metrics (`GET /api/agents`).
+- **Persistent Research Memory (`GET /api/research-memory`)**: Stores and retrieves past experiment configurations, errors, fixes, datasets, and researcher feedback, explicitly distinguishing `verified` empirical outcomes from `ai_suggestion` entries.
+- **Experiment Engine Integration**: Connects to the sandboxed Experiment Reproduction Engine (`/experiments/*`) through a clean gateway interface after explicit researcher approval.
 
 ---
 
@@ -333,7 +343,7 @@ API_ORIGIN=http://127.0.0.1:8000
 Weave features comprehensive unit, agent, and property tests:
 
 ```bash
-# Run backend pytest suite (34 tests)
+# Run backend pytest suite
 cd backend
 python -m pytest tests
 

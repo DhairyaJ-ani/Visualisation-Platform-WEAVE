@@ -11,7 +11,10 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.ai.errors import AIUnavailable
+from app.ai.orchestration.migrate import ensure_agent_tables
+from app.ai.routers.agents_api import router as agent_orchestration_router
 from app.database import get_db, init_db
+from app.experiments import ensure_experiment_tables, router as experiments_router
 from app.hooks import emit_node_deleted, emit_node_updated
 from app.settings import ai_enabled, auto_organize_enabled, reset_settings
 from app.smart.detect import detect
@@ -75,6 +78,8 @@ app.add_middleware(
 @app.on_event("startup")
 def _startup() -> None:
     init_db()
+    ensure_agent_tables()
+    ensure_experiment_tables()
     reset_settings()
     # Clear the cached LLM/embed/store singletons so they rebuild from the new .env
     from app.ai.providers.registry import reset_singletons
@@ -87,6 +92,11 @@ def _startup() -> None:
         register_hooks()
         app.include_router(ai_router)
         app.state.ai_mounted = True
+
+
+app.include_router(agent_orchestration_router)
+app.include_router(agent_orchestration_router, prefix="/api")
+app.include_router(experiments_router)
 
 
 @app.exception_handler(AIUnavailable)

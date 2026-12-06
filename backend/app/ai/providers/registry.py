@@ -3,7 +3,7 @@ from app.ai.providers.embeddings_api import OpenAIEmbeddingClient
 from app.ai.providers.embeddings_local import HashEmbeddingClient, LocalModelEmbeddingClient
 from app.ai.providers.gemini_llm import GeminiEmbeddingClient, GeminiLLM
 from app.ai.providers.fake_llm import ExtractiveLLM, FakeLLM
-from app.ai.providers.ollama_llm import OllamaLLM
+from app.ai.providers.ollama_llm import OllamaEmbeddingClient, OllamaLLM
 from app.ai.providers.openai_llm import OpenAILLM
 from app.settings import Settings, get_settings
 
@@ -91,6 +91,8 @@ def build_embed(settings: Settings):
         return OpenAIEmbeddingClient(settings)
     if settings.embed_provider == "gemini":
         return GeminiEmbeddingClient(settings)
+    if settings.embed_provider == "ollama":
+        return OllamaEmbeddingClient(settings)
     if settings.embed_provider == "local":
         return LocalModelEmbeddingClient(settings.embed_model)
     return HashEmbeddingClient()
